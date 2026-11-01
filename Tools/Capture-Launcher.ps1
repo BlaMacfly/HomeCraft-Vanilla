@@ -2,7 +2,7 @@
 .SYNOPSIS
     Lance le launcher sur un onglet donné et photographie sa fenêtre (rectangle DWM, sans l'ombre)
     dans Documentation\images\launcher-<onglet>.png. Sert aux captures du README et du manuel.
-.PARAMETER Tab        Onglet : home, accounts, bots, world, patches, database, backups, settings, logs.
+.PARAMETER Tab        Onglet : home, accounts, bots, world, patches, database, backups, multiplayer, settings, logs.
 .PARAMETER Delay      Secondes d'attente avant la capture (chargement des textures).
 .PARAMETER QuitAfter  Secondes avant la fermeture automatique du launcher (--quit-after).
 .NOTES
@@ -10,7 +10,7 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('home', 'accounts', 'bots', 'world', 'patches', 'database', 'backups', 'settings', 'logs')]
+    [ValidateSet('home', 'accounts', 'bots', 'world', 'patches', 'database', 'backups', 'multiplayer', 'settings', 'logs')]
     [string]$Tab = 'home',
     [int]$Delay = 6,
     [int]$QuitAfter = 14,

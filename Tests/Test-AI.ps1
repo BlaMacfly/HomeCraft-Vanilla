@@ -8,11 +8,14 @@
     Le joueur de test (humain) chuchote à un bot de l'Alliance (en 2.4.3, les factions ne se comprennent pas).
     Prérequis : LM Studio lancé sur 127.0.0.1:1234 avec le modèle -Model chargé (rien n'est téléchargé), installation de
     test déjà démarrée une fois. Ne pas lancer pendant que le launcher de l'utilisateur tourne.
+    -Mock : à la place de LM Studio, fournisseur SIMULÉ (Tests\Mock-LlmProvider.ps1, compatible OpenAI, réponse fixe
+    avec [hc:follow]) : prouve la chaîne technique module -> pont -> fournisseur, pas la qualité d'un vrai modèle.
 #>
 [CmdletBinding()]
 param(
     [string]$Root = (Join-Path $env:USERPROFILE 'HomeCraftTests\bc'),
-    [string]$Model = 'openai/gpt-oss-20b'
+    [string]$Model = 'openai/gpt-oss-20b',
+    [switch]$Mock
 )
 $ErrorActionPreference = 'Stop'
 $dev = Split-Path -Parent $PSScriptRoot
@@ -55,11 +58,12 @@ function Protect { param([string]$Plain)
     -join ($b | ForEach-Object { $_.ToString('x2') })
 }
 function Write-AiSettings { param([string]$Url)
-    $s = [ordered]@{ enabled = $true; provider = 'lmstudio'; model = $Model; base_url = $Url; api_key = (Protect $fakeKey); temperature = 0.7; max_tokens = 400; timeout_secs = 120; concurrency = 2; spontaneous = 0; personality = 'Tu es un aventurier chaleureux.'; intents = $true; language = 'fr' }
+    $s = [ordered]@{ enabled = $true; provider = $(if ($Mock) { 'compatible' } else { 'lmstudio' }); model = $Model; base_url = $Url; api_key = (Protect $fakeKey); temperature = 0.7; max_tokens = 400; timeout_secs = 120; concurrency = 2; spontaneous = 0; personality = 'Tu es un aventurier chaleureux.'; intents = $true; language = 'fr' }
     [IO.File]::WriteAllText((Join-Path $Root 'UserData\ai-settings.json'), ($s | ConvertTo-Json), (New-Object Text.UTF8Encoding $false))
 }
 $saved = if (Test-Path (Join-Path $Root 'UserData\ai-settings.json')) { [IO.File]::ReadAllText((Join-Path $Root 'UserData\ai-settings.json')) } else { $null }
-trap { Stop-Launcher; Step "TEST INTERROMPU : $_"; exit 1 }
+$script:mockP = $null
+trap { Stop-Launcher; if ($script:mockP -and -not $script:mockP.HasExited) { $script:mockP.Kill() }; Step "TEST INTERROMPU : $_"; exit 1 }
 
 $fakeKey = 'sk-homecraft-test-' + (-join ((48..57) + (97..122) | Get-Random -Count 24 | ForEach-Object { [char]$_ }))
 $env:HC_TEST_PASS = -join ((48..57) + (65..90) | Get-Random -Count 12 | ForEach-Object { [char]$_ })
@@ -67,17 +71,31 @@ $acct = 'AITEST' + (-join ((65..90) | Get-Random -Count 3 | ForEach-Object { [ch
 $char = 'Aia' + (-join ((97..122) | Get-Random -Count 5 | ForEach-Object { [char]$_ }))
 
 # ---- 0. Fournisseur local disponible (aucun téléchargement)
-Step "0. LM Studio et modèle $Model"
-$models = (Invoke-RestMethod -Uri 'http://127.0.0.1:1234/v1/models' -TimeoutSec 10).data.id
-Record "0. LM Studio répond et propose $Model" ($models -contains $Model)
+$providerUrl = ''
+if ($Mock) {
+    $Model = 'hc-simule'
+    $providerUrl = 'http://127.0.0.1:18234/v1'
+    $env:HC_MOCK_KEY = $fakeKey
+    $mockLog = Join-Path $work 'fournisseur-simule.log'
+    $script:mockP = Start-Process -FilePath powershell.exe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'Mock-LlmProvider.ps1'), '-Log', $mockLog) -WindowStyle Hidden -PassThru
+    Remove-Item Env:HC_MOCK_KEY
+    Start-Sleep 3
+    Step "0. fournisseur SIMULÉ ($providerUrl)"
+    $models = (Invoke-RestMethod -Uri "$providerUrl/models" -TimeoutSec 10).data.id
+    Record "0. fournisseur simulé répond et propose $Model" ($models -contains $Model)
+} else {
+    Step "0. LM Studio et modèle $Model"
+    $models = (Invoke-RestMethod -Uri 'http://127.0.0.1:1234/v1/models' -TimeoutSec 10).data.id
+    Record "0. LM Studio répond et propose $Model" ($models -contains $Model)
+}
 
 # ---- 1. Configuration générée et pont démarré
 Step "1. démarrage avec l'IA activée"
-Write-AiSettings ''
+Write-AiSettings $providerUrl
 $ok = Start-Launcher -Extra @('--do', 'acccreate', $acct, $env:HC_TEST_PASS, '3') -Until "compte $acct créé"
 $conf = Get-Content (Join-Path $Root 'Server\Config\aiplayerbot.conf') -Raw
 Record '1. pont IA démarré avant mangosd' ($ok -and ((Get-Content $log -Raw -Encoding UTF8) -match 'pont IA opérationnel sur 127\.0\.0\.1:15912'))
-Record '1b. aiplayerbot.conf : LLM activé vers le pont local seulement, jamais la clé ni l''adresse du fournisseur' (($conf -match '(?m)^AiPlayerbot\.LLMEnabled = 2') -and ($conf -match '(?m)^AiPlayerbot\.LLMApiEndpoint = http://127\.0\.0\.1:15912/homecraft/generate') -and -not $conf.Contains($fakeKey) -and -not $conf.Contains('1234'))
+Record '1b. aiplayerbot.conf : LLM activé vers le pont local seulement, jamais la clé ni l''adresse du fournisseur' (($conf -match '(?m)^AiPlayerbot\.LLMEnabled = 2') -and ($conf -match '(?m)^AiPlayerbot\.LLMApiEndpoint = http://127\.0\.0\.1:15912/homecraft/generate') -and -not $conf.Contains($fakeKey) -and -not $conf.Contains('1234') -and -not $conf.Contains('18234'))
 $health = try { (Invoke-RestMethod -Uri 'http://127.0.0.1:15912/homecraft/health' -TimeoutSec 5).ok } catch { $false }
 $unauth = try { Invoke-WebRequest -Uri 'http://127.0.0.1:15912/homecraft/generate' -Method Post -Body '{}' -UseBasicParsing -TimeoutSec 5 | Out-Null; 'accepté' } catch { [int]$_.Exception.Response.StatusCode }
 Record '1c. pont : santé OK, demande sans jeton local refusée (401)' ($health -eq $true -and $unauth -eq 401)
@@ -97,6 +115,11 @@ $mlog = Get-Content $log -Raw -Encoding UTF8
 $executed = $mlog -match "BotLLM: intention « $intent » de $char exécutée par $bot"
 Step ("   intention proposée par le modèle : " + $(if ($intent) { "[hc:$intent], exécutée : $executed" } else { 'aucune' }))
 Copy-Item (Join-Path $Root 'Logs\ai-bridge.log') (Join-Path $work 'ai-bridge.log') -ErrorAction SilentlyContinue
+if ($Mock) {
+    $ml = Get-Content $mockLog -Raw -Encoding UTF8 -ErrorAction SilentlyContinue
+    Record '2b. le fournisseur simulé a reçu la clé d''API déchiffrée (DPAPI) et les consignes du pont' (($ml -match 'génération demandée : modèle hc-simule, consignes \d+ caractères, clé attendue reçue') -and ($ml -notmatch 'AUTRE clé|aucune clé'))
+    Record '2c. intention [hc:follow] du modèle exécutée par le bot (fil du monde, liste blanche)' ($intent -eq 'follow' -and $executed)
+}
 Stop-Launcher
 
 # ---- 3. Repli : fournisseur injoignable -> réponses classiques des bots
@@ -126,6 +149,7 @@ $hits = @($files | Where-Object { (Get-Content $_.FullName -Raw -ErrorAction Sil
 Record "4. clé d'API introuvable en clair dans $($files.Count) fichiers (journaux, configuration, UserData)" ($hits.Count -eq 0)
 if ($hits) { $hits | ForEach-Object { Step "   trouvée dans $_" } }
 
+if ($script:mockP -and -not $script:mockP.HasExited) { $script:mockP.Kill() }
 if ($null -ne $saved) { [IO.File]::WriteAllText((Join-Path $Root 'UserData\ai-settings.json'), $saved, (New-Object Text.UTF8Encoding $false)) } else { Remove-Item (Join-Path $Root 'UserData\ai-settings.json') }
 Remove-Item Env:HC_TEST_PASS
 $failed = 0

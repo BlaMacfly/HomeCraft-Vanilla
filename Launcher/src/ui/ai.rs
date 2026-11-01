@@ -198,7 +198,11 @@ impl App {
             a.key_input.clear();
         }
         a.notice = Some(match a.cfg.save(&self.layout) {
-            Ok(()) => t("Réglages de l'IA enregistrés (appliqués au serveur s'il est en marche).", "AI settings saved (applied to the server if it is running).").into(),
+            Ok(()) => t(
+                "Réglages de l'IA enregistrés : fournisseur, modèle, clé et personnalité appliqués tout de suite ; l'activation ou la désactivation de l'IA dans le serveur prend effet à son prochain démarrage.",
+                "AI settings saved: provider, model, key and personality applied right away; turning the AI on or off in the server takes effect at its next start.",
+            )
+            .into(),
             Err(e) => format!("ai-settings.json : {e}"),
         });
         self.send(Command::AiSettingsChanged);

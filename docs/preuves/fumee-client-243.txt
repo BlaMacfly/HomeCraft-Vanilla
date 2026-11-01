@@ -1,0 +1,12 @@
+serveur prêt : True après 55 s
+client code 0
+EVENT 1793539815 realm_auth_ok account=HCSMOKE2
+EVENT 1793539815 realm name="HomeCraft BC" address=127.0.0.1:8087
+EVENT 1793539815 world_auth_ok
+EVENT 1793539815 char_created name=Fumeetest
+EVENT 1793539815 in_world name=Fumeetest guid=55
+EVENT 1793539835 stayed seconds=20
+EVENT 1793539856 logout_complete
+restants : 0
+
+[exited with code 0]
