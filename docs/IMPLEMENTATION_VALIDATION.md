@@ -120,9 +120,18 @@ avant de lancer un launcher. Le compte `AITESTWLU` est à supprimer avec l'accor
 
 ## Reste à faire avant de publier 1.0.0
 
-1. Avec l'accord de l'utilisateur : installer le serveur compilé dans `Server\mangos-tbc` (l'officiel conservé à côté), signer et
+1. FAIT (voir ci-dessus) — installer le serveur compilé dans `Server\mangos-tbc` (l'officiel conservé à côté), signer et
    déployer le launcher 1.0.0 (`Build\Sign-Launcher.ps1`), régénérer `Build\files-manifest.json` — le nouveau launcher
    exige le serveur compilé (il ne recopie plus `aiplayerbot.conf` dans le dossier du programme). Supprimer le compte `AITESTWLU`.
 2. E2 : l'utilisateur accepte une fois le contrat de licence dans son client, puis `Tests\Test-Profiles.ps1`.
 3. D2r : `Tests\Test-AI.ps1` avec LM Studio et un modèle chargé.
 4. G1 : `Tests\Test-Phase5.ps1` et `Test-Package.ps1` sur le package 1.0.0.
+
+## Installation dans l'installation de l'utilisateur (2026-11-01, avec son accord)
+
+- Serveur compilé installé dans `Server\mangos-tbc` ; serveur officiel et launcher 0.1.0 conservés dans `Build	mp\sauvegarde-0.1.0`.
+- Launcher 1.0.0 signé (certificat auto-signé HomeCraft, horodatage DigiCert) et déployé ; `Buildiles-manifest.json` régénéré (932 fichiers).
+- Compte de test `AITESTWLU` supprimé (`--do accdel`, 0 personnage).
+- Sauvegarde `sauvegarde-20261101-212120.zip` ; `mariadb-check` : 95 tables de `tbcrealmd` et `tbccharacters` saines (la table `account`, marquée endommagée par l'arrêt brutal, a été réparée par la récupération automatique de MariaDB).
+- Démarrage de contrôle `--start` : VALIDÉ (monde prêt, PlayerBots initialisés avec la configuration lue par `-p`, arrêt propre, aucun processus restant).
+- Défaut cosmétique : la bannière du mangosd installé affiche le commit du dépôt HomeCraft (`6d83461`) ; corrigé dans `Build-Cmangos.ps1` (`GIT_CEILING_DIRECTORIES`), effectif à la prochaine compilation.
