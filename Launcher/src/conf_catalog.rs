@@ -141,7 +141,7 @@ pub const WORLD_OPTIONS: &[Opt] = &[
     Opt { file: W, key: "AllowTwoSide.Interaction.Guild", group: "Factions et social", label: "Guildes mixtes", help: "", kind: ON_OFF, default: "0" },
     Opt { file: W, key: "AllowTwoSide.Interaction.Auction", group: "Factions et social", label: "Hôtel des ventes commun", help: "", kind: ON_OFF, default: "0" },
     Opt { file: W, key: "AllowTwoSide.Interaction.Mail", group: "Factions et social", label: "Courrier entre factions", help: "", kind: ON_OFF, default: "0" },
-    Opt { file: W, key: "AllowTwoSide.WhoList", group: "Factions et social", label: "/qui commun aux deux factions", help: "", kind: ON_OFF, default: "0" },
+    Opt { file: W, key: "AllowTwoSide.WhoList", group: "Factions et social", label: "/qui commun aux deux factions (bots compris)", help: "Activé par HomeCraft : la liste /qui montre les joueurs et les bots des deux factions. Sinon un compte joueur ne voit que ceux de sa faction.", kind: ON_OFF, default: "1" },
     Opt { file: W, key: "AllowTwoSide.AddFriend", group: "Factions et social", label: "Amis de l'autre faction", help: "", kind: ON_OFF, default: "0" },
     // ---- Maître de jeu
     Opt { file: W, key: "GM.LoginState", group: "Maître de jeu (compte GM)", label: "Mode MJ à la connexion", help: "« Désactivé » conseillé pour jouer normalement : les commandes restent disponibles, le mode MJ s'active avec .gm on.", kind: Kind::Choice(&[("0", "Désactivé"), ("1", "Activé"), ("2", "Dernier état enregistré")]), default: "2" },
@@ -155,7 +155,8 @@ pub const WORLD_OPTIONS: &[Opt] = &[
     Opt { file: W, key: "Instance.UnloadDelay", group: "Technique", label: "Déchargement des instances vides (ms)", help: "", kind: Kind::Int { min: 60_000, max: 7_200_000 }, default: "1800000" },
     Opt { file: W, key: "Event.Announce", group: "Technique", label: "Annoncer les événements mondiaux", help: "", kind: ON_OFF, default: "0" },
     Opt { file: W, key: "PreserveCustomChannels", group: "Technique", label: "Conserver les canaux de discussion personnalisés", help: "", kind: ON_OFF, default: "0" },
-    Opt { file: W, key: "MaxWhoListReturns", group: "Technique", label: "Résultats maximum de /qui", help: "", kind: Kind::Int { min: 1, max: 49 }, default: "49" },
+    Opt { file: W, key: "MaxWhoListReturns", group: "Technique", label: "Résultats maximum de /qui", help: "49 est le maximum affichable par le client 3.3.5a. Filtrez par nom, niveau ou zone pour trouver un bot précis.", kind: Kind::Int { min: 1, max: 49 }, default: "49" },
+    Opt { file: W, key: "PlayerSaveInterval", group: "Technique", label: "Sauvegarde automatique des personnages (ms)", help: "HomeCraft : 120000 (2 minutes) au lieu de 900000 (15 minutes) pour limiter les pertes en cas d'arrêt brutal ou de plantage. Le launcher sauvegarde aussi tout à chaque arrêt du serveur.", kind: Kind::Int { min: 30_000, max: 900_000 }, default: "120000" },
 ];
 
 /// Valeur effective (surcharge ou défaut).

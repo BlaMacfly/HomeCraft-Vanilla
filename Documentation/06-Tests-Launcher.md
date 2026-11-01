@@ -25,7 +25,7 @@ déclenchée : « client absent » est journalisé, le bouton JOUER est grisé, 
 
 | Étape | 1er lancement (14:53) | Lancements suivants |
 |---|---|---|
-| `Layout::detect` depuis l'exe à la racine, `short_root()` | racine trouvée ; nom court 8.3 `C:\Users\Marty\Desktop\HOMECR~2` utilisé pour `-c` (pas de jonction créée) | idem |
+| `Layout::detect` depuis l'exe à la racine, `short_root()` | racine trouvée ; nom court 8.3 `%USERPROFILE%\Desktop\HOMECR~2` utilisé pour `-c` (pas de jonction créée) | idem |
 | MySQL (`mysqld --defaults-file=Server/Config/my.ini`, datadir existant, pas d'`--init-file`) | opérationnelle à **t+10 s** (récupération XA du dernier arrêt) | t+5 s |
 | authserver (`realmlist` assurée avant) | t+13 s | t+7 s |
 | worldserver : « World Initialized » + port 8085 | **1 min 39 s** (cache disque froid) | **14 à 22 s** (cache chaud) |
@@ -103,7 +103,7 @@ avec base manquante, `--install-to`, génération des mmaps par le launcher. Le 
 
 ## 4 ter. Client open source wowdecomp x64 et bouton JOUER (`Test-Play.ps1`, 2026-10-16 soir)
 
-Proposition de l'utilisateur : utiliser le client **wowdecomp** (`C:\Users\Marty\Desktop\wotlk moderna\wowdecomp\bin\Win`),
+Proposition de l'utilisateur : utiliser le client **wowdecomp** (`%USERPROFILE%\Desktop\wotlk moderna\wowdecomp\bin\Win`),
 décompilation C++ du client 3.3.5a 12340 (`github.com/SatyPardus/wowdecomp`, commit `061b6e7` du 2026-10-15),
 compilée en **x64** le 16/10 avec `-DWOWDECOMP_DISABLE_SIGNATURE_CHECKS=ON` (cible `WowClient` = client + journal de
 plantage). Son `Data/` est le client frFR 3.3.5a complet plus les patchs du royaume Sylvania (HD, etc.), en liens

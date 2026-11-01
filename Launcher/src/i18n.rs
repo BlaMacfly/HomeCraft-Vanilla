@@ -228,7 +228,7 @@ pub mod fr {
     pub const BOT_TITLE: &str = "PlayerBots (mod-playerbots)";
     pub const BOT_INTRO: &str = "Des bots aléatoires peuplent le monde (ils questent, voyagent, font des donjons et des champs de bataille) et peuvent rejoindre votre groupe. Le serveur crée lui-même leurs comptes (rndbot…) et personnages au premier démarrage. Réglages appliqués au prochain démarrage du serveur.";
     pub const BOT_COUNT: &str = "Nombre de bots aléatoires connectés en permanence";
-    pub const BOT_COUNT_HINT: &str = "0 = aucun bot. Chaque bot coûte de la mémoire et du processeur : 20 à 60 conviennent à un PC de jeu ; le serveur crée 10 bots par compte rndbot (plus 2 comptes de marge). Les mmaps sont indispensables à leurs déplacements.";
+    pub const BOT_COUNT_HINT: &str = "0 = aucun bot, 1000 au maximum. Chaque bot coûte de la mémoire et du processeur : 20 à 60 conviennent à un PC de jeu ; le serveur crée 10 bots par compte rndbot (plus 2 comptes de marge). Les mmaps sont indispensables à leurs déplacements.";
     pub const BOT_SAVE: &str = "Enregistrer les réglages PlayerBots";
     pub const BOT_CMDS: &str = "Commandes à taper dans le chat du jeu";
     pub const BOT_POOL: &str = "Comptes et personnages de bots existants";

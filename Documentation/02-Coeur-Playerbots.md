@@ -86,7 +86,7 @@ lancer depuis un terminal interactif (pas de limite de durée). Deux obstacles r
 1. **`__builtin_unreachable` (GCC) dans `mod-character-services`** → erreur C3861 sous MSVC. Corrigé par une macro
    `CS_UNREACHABLE()` (`__assume(0)` sous MSVC), commit `[HomeCraft] mod-character-services …` de la branche.
 2. **`error MSB6003 … rc.exe … Nom de fichier ou extension trop long`** à l'édition de `worldserver` : avec 24
-   modules, la ligne de commande (chemins d'inclusion sous `C:\Users\Marty\Desktop\HomeCraft WoTLK\Build\src\…`)
+   modules, la ligne de commande (chemins d'inclusion sous `%USERPROFILE%\Desktop\HomeCraft WoTLK\Build\src\…`)
    dépasse la limite Windows. Remède : **jonction NTFS `C:\hc` → le clone** (créée par le script, sans droits
    administrateur) et répertoire de build **`C:\hc\b`**. La première passe (20 min, chemin long) a été jetée.
 

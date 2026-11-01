@@ -670,7 +670,7 @@ impl App {
         ui.add_space(6.0);
         ui.group(|ui| {
             ui.label(RichText::new(fr::BOT_COUNT).strong());
-            ui.add(egui::Slider::new(&mut self.settings.random_bots, 0..=500));
+            ui.add(egui::Slider::new(&mut self.settings.random_bots, 0..=crate::settings::MAX_RANDOM_BOTS));
             ui.small(fr::BOT_COUNT_HINT);
             ui.add_space(4.0);
             ui.horizontal_wrapped(|ui| {

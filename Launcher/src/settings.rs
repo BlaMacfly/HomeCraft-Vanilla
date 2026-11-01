@@ -4,6 +4,9 @@
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
+/// Plafond du nombre de bots aléatoires (décision utilisateur du 2026-10-18).
+pub const MAX_RANDOM_BOTS: u32 = 1000;
+
 /// Client utilisé pour jouer.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
 pub enum ClientKind {
@@ -65,7 +68,9 @@ impl Default for Settings {
 
 impl Settings {
     pub fn load(path: &Path) -> Settings {
-        std::fs::read_to_string(path).ok().and_then(|t| serde_json::from_str(t.trim_start_matches('\u{feff}')).ok()).unwrap_or_default()
+        let mut s: Settings = std::fs::read_to_string(path).ok().and_then(|t| serde_json::from_str(t.trim_start_matches('\u{feff}')).ok()).unwrap_or_default();
+        s.random_bots = s.random_bots.min(MAX_RANDOM_BOTS);
+        s
     }
 
     pub fn save(&self, path: &Path) -> Result<(), String> {

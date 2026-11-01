@@ -142,9 +142,10 @@ fn apply_module_overrides(name: &str, lines: &mut [String], creds: &crate::crede
     {
         if name == "playerbots.conf" {
             set_conf_value(lines, "PlayerbotsDatabaseInfo", &db_info(creds, DB_PLAYERBOTS))?;
-            set_conf_value(lines, "AiPlayerbot.MinRandomBots", &settings.random_bots.to_string())?;
-            set_conf_value(lines, "AiPlayerbot.MaxRandomBots", &settings.random_bots.to_string())?;
-            set_conf_value(lines, "AiPlayerbot.RandomBotAutologin", if settings.random_bots > 0 { "1" } else { "0" })?;
+            let bots = settings.random_bots.min(crate::settings::MAX_RANDOM_BOTS);
+            set_conf_value(lines, "AiPlayerbot.MinRandomBots", &bots.to_string())?;
+            set_conf_value(lines, "AiPlayerbot.MaxRandomBots", &bots.to_string())?;
+            set_conf_value(lines, "AiPlayerbot.RandomBotAutologin", if bots > 0 { "1" } else { "0" })?;
             // Serveur de commandes TCP du module (port 8888 par défaut, à l'écoute sur TOUTES les interfaces, sans
             // authentification) : inutile en solo et contraire à la règle « tout sur 127.0.0.1 ». 0 = désactivé.
             // Constaté au premier lancement réel (Tests/Test-Launcher.ps1, 2026-10-16).
@@ -270,6 +271,8 @@ pub struct WorldServer {
     child: Child,
     stdin: Option<ChildStdin>,
     pub world_ready: Arc<AtomicBool>,
+    /// Passe à vrai quand la console confirme « All players saved. » (réponse à `saveall`)
+    players_saved: Arc<AtomicBool>,
 }
 
 impl WorldServer {
@@ -290,6 +293,7 @@ impl WorldServer {
             .spawn()
             .map_err(|e| format!("worldserver : {e}"))?;
         let world_ready = Arc::new(AtomicBool::new(false));
+        let players_saved = Arc::new(AtomicBool::new(false));
         let stdin = child.stdin.take();
         let stdout = child.stdout.take().ok_or("sortie standard de worldserver indisponible")?;
         let stderr = child.stderr.take().ok_or("sortie d'erreur de worldserver indisponible")?;
@@ -298,6 +302,7 @@ impl WorldServer {
         for (reader, is_err) in [(Box::new(stdout) as Box<dyn std::io::Read + Send>, false), (Box::new(stderr), true)] {
             let sink = sink.clone();
             let ready = world_ready.clone();
+            let saved = players_saved.clone();
             let mut file = file.as_ref().and_then(|f| f.try_clone().ok());
             std::thread::spawn(move || {
                 let mut reader = BufReader::new(reader);
@@ -310,6 +315,9 @@ impl WorldServer {
                             let line = String::from_utf8_lossy(&buf).trim_end().to_string();
                             if line.is_empty() {
                                 continue;
+                            }
+                            if line.to_ascii_lowercase().contains("all players saved") {
+                                saved.store(true, Ordering::SeqCst);
                             }
                             if line.contains("World Initialized") || line.contains("World initialized") {
                                 ready.store(true, Ordering::SeqCst);
@@ -327,7 +335,7 @@ impl WorldServer {
                 }
             });
         }
-        Ok(WorldServer { child, stdin, world_ready })
+        Ok(WorldServer { child, stdin, world_ready, players_saved })
     }
 
     /// Prêt = port du monde ouvert ET « World Initialized » lu sur la console.
@@ -356,15 +364,51 @@ impl WorldServer {
         }
     }
 
-    /// « server shutdown 1 » puis fermeture de l'entrée standard (le thread console ne se termine qu'à la fin de stdin).
-    /// Terminaison forcée seulement après le délai.
+    /// Sauvegarde immédiate de tous les personnages (joueurs et bots) : `saveall`, puis attente de la confirmation
+    /// « All players saved. » et d'un court délai pour que les écritures asynchrones partent vers MySQL.
+    /// Renvoie vrai si la confirmation a été lue.
+    pub fn save_all(&mut self, timeout: Duration) -> bool {
+        self.players_saved.store(false, Ordering::SeqCst);
+        if self.send("saveall").is_err() {
+            return false;
+        }
+        let start = Instant::now();
+        while start.elapsed() < timeout {
+            if self.players_saved.load(Ordering::SeqCst) {
+                std::thread::sleep(Duration::from_secs(2));
+                return true;
+            }
+            if !self.is_running() {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(200));
+        }
+        false
+    }
+
+    /// Arrêt propre en trois temps (corrigé le 2026-10-18 : l'ancien arrêt fermait la console aussitôt après
+    /// « server shutdown 1 » ; sur une fin de fichier, la console d'AzerothCore appelle World::StopNow, arrêt brutal
+    /// qui abandonnait des opérations en file) :
+    /// 1. `saveall` et attente de sa confirmation ;
+    /// 2. « server shutdown 1 », console laissée ouverte, attente de la fin normale du processus
+    ///    (déconnexion et sauvegarde de chaque personnage, vidage des files SQL) ;
+    /// 3. en dernier recours seulement : fermeture de la console, puis terminaison forcée.
+    /// Renvoie vrai si l'arrêt a été propre (étape 2).
     pub fn stop(&mut self, timeout: Duration) -> bool {
+        self.save_all(Duration::from_secs(30));
         let _ = self.send("server shutdown 1");
-        drop(self.stdin.take());
         let start = Instant::now();
         while start.elapsed() < timeout {
             if let Ok(Some(_)) = self.child.try_wait() {
                 return true;
+            }
+            std::thread::sleep(Duration::from_millis(200));
+        }
+        drop(self.stdin.take());
+        let grace = Instant::now();
+        while grace.elapsed() < Duration::from_secs(30) {
+            if let Ok(Some(_)) = self.child.try_wait() {
+                return false;
             }
             std::thread::sleep(Duration::from_millis(200));
         }

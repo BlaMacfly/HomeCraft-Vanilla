@@ -1077,8 +1077,8 @@ impl Orchestrator {
         }
         if st == State::Playing {
             self.log(fr::BK_PLAYING_WARN);
-            self.console("saveall");
-            std::thread::sleep(Duration::from_secs(3));
+            let saved = self.world.as_mut().map(|w| w.save_all(Duration::from_secs(30))).unwrap_or(false);
+            self.log(if saved { "personnages sauvegardés (saveall confirmé)" } else { "saveall : pas de confirmation du serveur" });
         }
         let prev_msg = self.shared.lock().unwrap().message.clone();
         self.set_message(fr::MSG_BACKUP.into());
@@ -1315,8 +1315,9 @@ impl Orchestrator {
     /// Arrête worldserver, authserver et HermesProxy, conserve MySQL (restauration, etc.).
     fn stop_world_only(&mut self) {
         if let Some(mut m) = self.world.take() {
-            let clean = m.stop(Duration::from_secs(120));
-            self.log(if clean { "worldserver arrêté proprement" } else { "worldserver arrêté de force après délai" });
+            self.log("arrêt du serveur de jeu : sauvegarde de tous les personnages (saveall), puis arrêt programmé");
+            let clean = m.stop(Duration::from_secs(300));
+            self.log(if clean { "worldserver arrêté proprement (personnages sauvegardés)" } else { "worldserver arrêté de force après délai" });
         }
         if let Some(mut r) = self.auth.take() {
             r.stop();

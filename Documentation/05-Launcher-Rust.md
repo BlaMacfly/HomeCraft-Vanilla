@@ -110,3 +110,22 @@ du README dans `Documentation/images/` (1000 × 720), refaites le 2026-10-17 à 
 en service, 40 bots en ligne (la visite attend 45 s après « prêt »), launcher BC fermé ; depuis une jonction temporaire `C:\HomeCraft-WoTLK` pour
 ne pas afficher le chemin du profil Windows. Corrigé au passage : la colonne « Module » de l'onglet Modules était
 réduite au minimum par egui (descriptions coupées mot à mot) ; largeur désormais fixée.
+
+## 8. Sauvegarde à l'arrêt, 1000 bots, bots dans /qui (2026-10-18)
+
+Signalement d'un utilisateur : « quand il coupe le serveur, ça ne sauvegarde pas directement ».
+
+- **Cause** : `WorldServer::stop` envoyait `server shutdown 1` puis fermait aussitôt l'entrée standard. Sur une fin de
+  fichier, la console d'AzerothCore (`CliRunnable.cpp`, entrée redirigée) appelle `World::StopNow` : arrêt immédiat,
+  sans passer par l'arrêt programmé. Journal typique : `Halting process...` puis `Clearing 40 queued operations`.
+  De plus, `PlayerSaveInterval = 900000` : jusqu'à 15 minutes perdues sur un arrêt brutal ou un plantage.
+- **Correctif** : `WorldServer::save_all` envoie `saveall` et attend la réponse « All players saved. » (+ 2 s pour les
+  écritures asynchrones) ; `stop` fait `save_all`, puis `server shutdown 1` **en gardant la console ouverte** et attend
+  la fin normale (déconnexion et sauvegarde de chaque personnage, files SQL vidées), 5 minutes au plus ; la fermeture
+  de la console puis la terminaison forcée ne servent qu'en dernier recours. Les sauvegardes faites pendant le jeu
+  utilisent aussi `save_all`. Onglet Monde : `PlayerSaveInterval` exposé, **120000** (2 minutes) par défaut.
+- **Bots limités à 1000** : `settings::MAX_RANDOM_BOTS`, appliqué au curseur, au chargement des réglages et à la
+  génération de `playerbots.conf` (`MinRandomBots` / `MaxRandomBots`).
+- **Bots dans /qui** : le cœur inclut déjà tous les personnages connectés (bots compris) dans la liste ; ce qui les
+  masquait est `AllowTwoSide.WhoList = 0` (un compte de niveau GM 0 ne voit que sa faction). Désormais **1** par défaut
+  (onglet Monde). `MaxWhoListReturns` reste à 49, le maximum affichable par le client : filtrer par nom, niveau ou zone.
