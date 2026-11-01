@@ -1,7 +1,7 @@
 ﻿<#
 .SYNOPSIS
     Test d'intégration du launcher Rust : « HomeCraft Edition WoTLK.exe --start --quit-after N ».
-    Pendant l'exécution : ouverture des ports 3306 (MySQL), 3724 (authserver), 8085 (worldserver), écoute sur
+    Pendant l'exécution : ouverture des ports 3316 (MySQL), 3725 (authserver), 8086 (worldserver), écoute sur
     127.0.0.1 seulement. Dès que le journal annonce « monde opérationnel », la fenêtre est fermée (WM_CLOSE, comme un
     clic sur la croix) après -WaitAfterReady secondes pour éprouver l'arrêt propre ; --quit-after reste la sécurité.
     Ensuite : journal (démarrage des trois services, arrêt propre, aucune ERREUR), ports libérés, aucun orphelin.
@@ -54,18 +54,18 @@ $checks = [ordered]@{
     'authserver opérationnel'              = ($t -match 'authserver opérationnel')
     'monde opérationnel (World Initialized)' = ($t -match 'monde opérationnel') -and ($t -match 'World Initialized')
     'port MySQL ouvert pendant le test'     = [bool]$seen[$Layout.DbPort]
-    'port 3724 ouvert pendant le test'     = [bool]$seen[$Layout.AuthPort]
-    'port 8085 ouvert pendant le test'     = [bool]$seen[$Layout.WorldPort]
+    'port auth ouvert pendant le test'     = [bool]$seen[$Layout.AuthPort]
+    'port monde ouvert pendant le test'    = [bool]$seen[$Layout.WorldPort]
     'écoute uniquement sur 127.0.0.1'      = [bool]$listenOk
-    'ports MySQL/3724/8085 en écoute'       = (($Layout.DbPort, $Layout.AuthPort, $Layout.WorldPort) | ForEach-Object { $listenPorts -contains $_ }) -notcontains $false
+    'ports MySQL/auth/monde en écoute'      = (($Layout.DbPort, $Layout.AuthPort, $Layout.WorldPort) | ForEach-Object { $listenPorts -contains $_ }) -notcontains $false
     'worldserver arrêté proprement'        = ($t -match 'worldserver arrêté proprement')
     'authserver arrêté'                    = ($t -match 'authserver arrêté')
     'MySQL arrêtée'                        = ($t -match 'MySQL arrêtée')
     'aucune ERREUR dans le journal'        = -not ($t -match 'ERREUR')
     'launcher terminé (code 0)'            = ($run.ExitCode -eq 0)
     'port MySQL libéré'                     = -not (Test-Port $Layout.DbPort)
-    'port 3724 libéré'                     = -not (Test-Port $Layout.AuthPort)
-    'port 8085 libéré'                     = -not (Test-Port $Layout.WorldPort)
+    'port auth libéré'                     = -not (Test-Port $Layout.AuthPort)
+    'port monde libéré'                    = -not (Test-Port $Layout.WorldPort)
     'aucun processus orphelin'             = ((Get-ServerProcesses).Count -eq 0)
     'playerbots.conf : CommandServerPort = 0' = [bool](Select-String -Path (Get-ProjectPath 'Server\acore\configs\modules\playerbots.conf') -Pattern '^\s*AiPlayerbot\.CommandServerPort\s*=\s*0\s*$' -Quiet)
 }

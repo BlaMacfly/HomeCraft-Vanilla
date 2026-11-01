@@ -1,0 +1,4 @@
+# cargo test --release --offline (Tests/wowclient) — 2026-11-01 18:07
+test tests::hmac_sha1_rfc2202 ... ok
+test tests::rc4_vecteur_connu ... ok
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

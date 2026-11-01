@@ -1,0 +1,53 @@
+# Tests\Test-Multisession.ps1 — cœur 1.0 (homecraft-1.0, worldserver.exe compilé le 2026-11-01) dans la copie isolée — 2026-11-01 17:50
+[17:41:11] 0. démarrage du serveur de test et création du compte MBOXXJA
+[17:42:51]    OK 0. compte de test créé par la console
+[17:42:51]    OK 0. options écrites (multi-sessions 1, max 4, anti-AFK 1)
+[17:42:51] 1. deux sessions simultanées (Mbxjaa, Mbxjab)
+[17:44:01]    OK 1. deux personnages du même compte en jeu ensemble (online=2)
+[17:44:01] 2. quatre sessions simultanées
+[17:44:08] 3. cinquième session (au-delà de MaxSessionsPerAccount = 4)
+[17:45:54]    OK 2. quatre personnages du même compte en jeu ensemble (online=4)
+[17:45:54]    OK 3. cinquième session refusée (code 7), les quatre autres non déconnectées
+[17:45:54] 4. coupure brutale (processus tué) et reconnexion de Mbxjaa pendant que Mbxjab joue
+[17:48:44]    OK 4. reconnexion après coupure brutale, autre session non affectée
+[17:48:44] 5. sauvegarde à la déconnexion
+[17:48:54]    OK 5. personnages hors ligne et temps de jeu enregistré pour les 4
+[17:48:54] 6. demande de déconnexion en mode absent (ce que fait le client après une longue absence)
+[17:49:46]    OK 6. déconnexion en mode absent refusée (reason<>0), personnage resté en jeu
+[17:49:54]    OK arrêt sans processus résiduel
+OK       0. compte de test créé par la console
+OK       0. options écrites (multi-sessions 1, max 4, anti-AFK 1)
+OK       1. deux personnages du même compte en jeu ensemble (online=2)
+OK       2. quatre personnages du même compte en jeu ensemble (online=4)
+OK       3. cinquième session refusée (code 7), les quatre autres non déconnectées
+OK       4. reconnexion après coupure brutale, autre session non affectée
+OK       5. personnages hors ligne et temps de jeu enregistré pour les 4
+OK       6. déconnexion en mode absent refusée (reason<>0), personnage resté en jeu
+OK       arrêt sans processus résiduel
+Journaux des clients : %USERPROFILE%\HomeCraftTests\wotlk\Logs\multisession
+Multisession : tout est conforme
+
+# Client de la 5e session (refusée) :
+EVENT 1793551555 realm_auth_ok account=MBOXXJA
+EVENT 1793551555 realm name="HomeCraft" address=127.0.0.1:8086 id=1
+EVENT 1793551555 world_auth_ok
+EVENT 1793551555 in_world name=Mbxjaa guid=543
+EVENT 1793551555 chat type=0 from=0 text="Ce serveur utilise le module |cff4CFF00Arène 1v1|r."
+EVENT 1793551555 chat type=0 from=0 text="This server is running the |cff4CFF00AutoBalance |rmodule."
+EVENT 1793551555 chat type=0 from=0 text="|cff00ff00This server runs with |cff00ccffmod-playerbots|r |cffcccccchttps://github.com/mod-playerbots/mod-playerbots|r"
+EVENT 1793551555 chat type=0 from=0 text="|cff00ff00Playerbots:|r The server is configured with 40 bots."
+EVENT 1793551555 chat type=0 from=0 text="This server is running the |cff4CFF00Solo Dungeon Finder |rmodule."
+EVENT 1793551555 chat type=0 from=0 text="This server is running the |cff4CFF00SoloCraft |rmodule."
+
+# Client du test 6 (AFK puis demande de déconnexion ; « logout_timeout » final : la déconnexion de fin de test est elle aussi refusée tant que le personnage est absent) :
+EVENT 1793551734 realm_auth_ok account=MBOXXJA
+EVENT 1793551734 realm name="HomeCraft" address=127.0.0.1:8086 id=1
+EVENT 1793551734 world_auth_ok
+EVENT 1793551734 in_world name=Mbxjaa guid=543
+EVENT 1793551734 afk_set
+EVENT 1793551736 logout_response reason=2
+EVENT 1793551756 stayed seconds=20
+EVENT 1793551786 logout_timeout
+
+# Server.log :
+HomeCraft: account 982 already has 4 session(s) (HomeCraft.MaxSessionsPerAccount = 4): new session refused, the others are kept

@@ -1,0 +1,4 @@
+# Premier essai réel du client de test (Test-Multisession.ps1 -UnpatchedControl, 2026-11-01 14:24)
+# Sortie du client hc-wowclient pour le personnage Mbdija :
+EVENT 1793539499 ERROR refus d'authserver au défi (code 9) : compte inconnu ou banni ?
+# Cause : acore_auth.build_info vide (SELECT COUNT(*) FROM build_info -> 0) ; corrigé dans server::ensure_realm

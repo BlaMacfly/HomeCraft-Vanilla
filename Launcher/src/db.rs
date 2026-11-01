@@ -478,7 +478,7 @@ ALTER USER 'root'@'127.0.0.1' IDENTIFIED BY '{pw}';\nGRANT ALL PRIVILEGES ON *.*
     /// Requête de lecture (explorateur intégré). Les écritures passent par `exec`.
     pub fn query(&self, db: Option<&str>, sql: &str, max_rows: usize) -> Result<QueryResult, String> {
         if !is_read_statement(sql) {
-            return Err(crate::i18n::fr::DB_READONLY_ONLY.to_string());
+            return Err(crate::tr!(DB_READONLY_ONLY).to_string());
         }
         let mut c = self.root_conn_db(db)?;
         let mut result = c.query_iter(sql).map_err(|e| e.to_string())?;

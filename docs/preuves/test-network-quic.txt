@@ -1,0 +1,31 @@
+# Tests\Test-Network.ps1 -QuicOnly — 2026-11-01 17:26 (invité : adresses TCP directes jamais essayées)
+[17:24:01] 0. préparation : hôte %USERPROFILE%\HomeCraftTests\wotlk, invité %USERPROFILE%\HomeCraftTests\wotlk-invite
+[17:24:01]    OK 0. aucun composant réseau externe dans les installations
+[17:24:01] 1. hôte : serveur, compte invité, partie ouverte, invitation
+[17:25:11]    OK 1. hôte prêt : serveur, compte invité, partie ouverte sur 11012, code HC2-
+[17:25:11]    OK 1b. code : clé propre à ce joueur (32 octets), identifiant, adresse(s), expiration ; aucun mot de passe
+[17:25:11] 2. connexion non autorisée au port de l'hôte
+[17:25:11]    OK 2. données sans invitation valide : connexion fermée par l'hôte, aucune réponse
+[17:25:11] 3. invité : liaison puis jeu
+[17:25:18]    OK 3. invité relié à l'hôte (canal de présence chiffré)
+[17:25:18]    OK 3q. liaison établie par QUIC (chemin du perçage de NAT), sans adresse TCP directe
+[17:26:19]    OK 3b. personnage de l'invité créé et en jeu 40 s à travers la liaison (auth 13725 et monde 18086)
+[17:26:19] 4. secrets absents des journaux
+[17:26:19]    OK 4. clé d'invitation, code et mot de passe absents de tous les journaux
+[17:26:19] 5. fermeture de l'hôte puis de l'invité
+[17:26:35]    OK 5. fermeture de l'hôte détectée par l'invité ; aucun processus ni port d'écoute résiduel
+OK       0. aucun composant réseau externe dans les installations
+OK       1. hôte prêt : serveur, compte invité, partie ouverte sur 11012, code HC2-
+OK       1b. code : clé propre à ce joueur (32 octets), identifiant, adresse(s), expiration ; aucun mot de passe
+OK       2. données sans invitation valide : connexion fermée par l'hôte, aucune réponse
+OK       3. invité relié à l'hôte (canal de présence chiffré)
+OK       3q. liaison établie par QUIC (chemin du perçage de NAT), sans adresse TCP directe
+OK       3b. personnage de l'invité créé et en jeu 40 s à travers la liaison (auth 13725 et monde 18086)
+OK       4. clé d'invitation, code et mot de passe absents de tous les journaux
+OK       5. fermeture de l'hôte détectée par l'invité ; aucun processus ni port d'écoute résiduel
+Dossier du test : %USERPROFILE%\HomeCraftTests\wotlk\Logs\network-test
+Réseau : tout est conforme (sur une seule machine ; traversée d'une box non testée)
+
+# Journal réseau de l'invité (QUIC) :
+17:25:15 liaison QUIC établie avec <adresse masquée>:11012 (perçage de NAT)
+17:25:17 relié à l'hôte

@@ -46,6 +46,8 @@ if (Test-Port $Layout.WorldPort) { throw "Le port $($Layout.WorldPort) est déj�
 function Set-LocalRealm {
     $rn = $RealmName -replace "'", "''"
     Invoke-Sql -Database acore_auth -Query "INSERT INTO realmlist (id, name, address, localAddress, localSubnetMask, port, icon, flag, timezone, allowedSecurityLevel, population, gamebuild) VALUES (1, '$rn', '127.0.0.1', '127.0.0.1', '255.255.255.0', $($Layout.WorldPort), 0, 0, 0, 0, 0, 12340) ON DUPLICATE KEY UPDATE name='$rn', address='127.0.0.1', localAddress='127.0.0.1', localSubnetMask='255.255.255.0', port=$($Layout.WorldPort), gamebuild=12340"
+    # Build 12340 accepté par authserver (dump d'authentification livré sans données : build_info vide = tout client refusé)
+    Invoke-Sql -Database acore_auth -Query "INSERT IGNORE INTO build_info (build, majorVersion, minorVersion, bugfixVersion, hotfixVersion, winAuthSeed, win64AuthSeed, mac64AuthSeed, winChecksumSeed, macChecksumSeed) VALUES (12340, 3, 3, 5, 'a', NULL, NULL, NULL, 'CDCBBD5188315E6B4D19449D492DBCFAF156A347', 'B706D13FF2F4018839729461E3F8A0E2B5FDC034')"
 }
 try { Set-LocalRealm; Write-Step "Royaume '$RealmName' inscrit (127.0.0.1:$($Layout.WorldPort))" } catch { Write-Step "realmlist indisponible avant amorçage ($($_.Exception.Message)) : nouvel essai après authserver" }
 

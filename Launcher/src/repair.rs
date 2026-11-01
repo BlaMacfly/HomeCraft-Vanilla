@@ -208,7 +208,7 @@ pub fn extract(layout: &Layout, client_dir: &Path, steps: &[ExtractStep], sink: 
             let _ = std::fs::remove_dir_all(data.join("dbc"));
             std::fs::rename(&backup, data.join("dbc")).map_err(|e| e.to_string())?;
         } else if dbc_up_to_date(layout) == Some(false) {
-            return Err(crate::i18n::fr::MSG_DBC_OUTDATED.into());
+            return Err(crate::tr!(MSG_DBC_OUTDATED).into());
         }
     }
     if steps.contains(&ExtractStep::Vmaps) {
@@ -242,7 +242,7 @@ pub fn export_diagnostic(layout: &Layout, report: Option<&VerifyReport>) -> Resu
         w.start_file(name, opts).map_err(|e| e.to_string())?;
         if redact {
             let txt = std::fs::read_to_string(p).unwrap_or_default();
-            let redacted: Vec<String> = txt.lines().map(|l| if l.contains("DatabaseInfo") && l.contains(';') { let k = l.split('=').next().unwrap_or("").trim(); format!("{k} = \"<masqué>\"") } else { l.to_string() }).collect();
+            let redacted: Vec<String> = txt.lines().map(|l| if (l.contains("DatabaseInfo") && l.contains(';')) || crate::ai_bridge::CONF_SECRET_KEYS.iter().any(|k| l.trim_start().starts_with(k)) { let k = l.split('=').next().unwrap_or("").trim(); format!("{k} = \"<masqué>\"") } else { l.to_string() }).collect();
             w.write_all(redacted.join("\n").as_bytes()).map_err(|e| e.to_string())?;
         } else {
             let mut src = std::fs::File::open(p).map_err(|e| e.to_string())?;

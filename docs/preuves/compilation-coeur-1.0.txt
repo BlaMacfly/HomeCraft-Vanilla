@@ -1,0 +1,19 @@
+# Compilation du cœur 1.0 : Build\Build-Core.ps1 -SourceDir Build\src\sylvaniacore-wotlk-1.0 -Junction C:\hc10 -Configure
+# (worktree git du clone, branche homecraft-1.0 = homecraft-playerbots + homecraft.patch + playerbots-llm.patch)
+=== build debut 2026-11-01T17:12:00 target=''
+=== build fin 2026-11-01T17:33:47 EXIT=0
+=== build debut 2026-11-01T17:34:00 target=''
+=== build fin 2026-11-01T17:34:09 EXIT=0
+# Fichiers modifiés ou ajoutés présents dans le journal de compilation :
+CharacterHandler.cpp
+MiscHandler.cpp
+WorldSessionMgr.cpp
+WorldConfig.cpp
+SayAction.cpp
+PlayerbotAI.cpp
+PlayerbotHomeCraftLLM.cpp
+# Erreurs : 0
+# Avertissements MSVC dans les fichiers modifiés : 0
+# worldserver.exe --version :
+AzerothCore rev. 956fac887db3+ 2026-10-16 09:58:05 +0200 (homecraft-1.0 branch) (Win64, RelWithDebInfo, Static)
+# Installé dans la copie isolée seulement (HomeCraftTests\wotlk\Server\acore) ; Server\acore de l'utilisateur inchangé.

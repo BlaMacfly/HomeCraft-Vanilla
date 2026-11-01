@@ -285,12 +285,15 @@ pub fn configure(info: &ClientInfo, windowed: bool, realm_name: &str) -> Result<
     if rl.is_file() && !orig.exists() {
         std::fs::copy(&rl, &orig).map_err(|e| e.to_string())?;
     }
-    std::fs::write(&rl, "set realmlist 127.0.0.1\r\n").map_err(|e| format!("realmlist.wtf : {e}"))?;
+    // Port d'authentification de l'édition (3725) : le client 3.3.5a accepte « hôte:port » (valeur par défaut de la
+    // CVar realmList dans les sources de wowdecomp : « us.logon.worldofwarcraft.com:3724 »).
+    let realm = format!("127.0.0.1:{}", crate::paths::AUTH_PORT);
+    std::fs::write(&rl, format!("set realmlist {realm}\r\n")).map_err(|e| format!("realmlist.wtf : {e}"))?;
     let cfg = dir.join("WTF").join("Config.wtf");
     let (rw, rh) = safe_resolution(current_resolution(&cfg, "gxResolution"), windowed);
     let managed = [
         ("locale", info.locale.clone()),
-        ("realmList", "127.0.0.1".to_string()),
+        ("realmList", realm),
         ("realmName", realm_name.to_string()),
         ("gxWindow", if windowed { "1" } else { "0" }.to_string()),
         ("gxMaximize", "0".to_string()),
@@ -299,24 +302,148 @@ pub fn configure(info: &ClientInfo, windowed: bool, realm_name: &str) -> Result<
     merge_config_wtf(&cfg, &managed)
 }
 
+/// Préremplissage de la connexion par un profil.
+pub struct Prefill {
+    pub account: String,
+    /// En clair en mémoire seulement le temps du lancement
+    pub password: Option<String>,
+    pub character: String,
+    /// Rang du personnage préféré dans la liste du serveur (ORDER BY COALESCE(order, guid)), si le launcher le connaît
+    pub character_index: Option<u32>,
+    pub extra_args: Vec<String>,
+}
+
+/// Comment le préremplissage a été appliqué (journalisé sans aucun secret).
+#[derive(Debug, PartialEq)]
+pub enum PrefillMode {
+    None,
+    /// `SET accountName` (et `lastCharacterIndex`) dans Config.wtf, mot de passe saisi dans la fenêtre du client
+    Config { password_typed: bool, character: bool },
+}
+
 /// Lance le jeu : exécutable 3.3.5a retenu par `inspect` (wowdecomp x64 en priorité, sinon `Wow.exe`) ou `Arctium WoW Launcher.exe --version=Classic --staticseed` (3.4.3, via HermesProxy).
 pub fn launch(info: &ClientInfo) -> Result<Child, String> {
+    launch_with(info, None).map(|(c, _)| c)
+}
+
+/// Lance le client, avec le préremplissage d'un profil le cas échéant (ordre de préférence du cahier des charges) :
+/// 1. mécanisme officiel du client : CVars `accountName` (nom de compte mémorisé) et `lastCharacterIndex` (personnage
+///    présélectionné) de `WTF\Config.wtf`, toutes deux présentes dans le client 3.3.5a (vérifié dans les sources de
+///    wowdecomp, `Client_CVar.cpp`) ;
+/// 2. le 3.3.5a n'a aucun moyen de recevoir un mot de passe : il est saisi dans la fenêtre du client lancé (dernier
+///    recours, messages clavier adressés à cette seule fenêtre, jamais au bureau) ;
+/// 3. client 3.4.3 (Arctium + HermesProxy) : `accountName` dans `_classic_\WTF\Config.wtf` et saisie du mot de passe
+///    dans la fenêtre de WowClassic.exe (processus lancé par Arctium) — écrit, NON TESTÉ (pas de HermesProxy ici).
+pub fn launch_with(info: &ClientInfo, prefill: Option<&Prefill>) -> Result<(Child, PrefillMode), String> {
     let dir = &info.dir;
     let (exe, args): (PathBuf, Vec<&str>) = if info.is_classic() {
         (dir.join("Arctium WoW Launcher.exe"), vec!["--version=Classic", "--staticseed"])
     } else {
         (info.exe.clone(), vec![])
     };
-    Command::new(&exe)
-        .args(args)
-        .current_dir(dir)
-        .creation_flags(CREATE_NO_WINDOW)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|e| format!("{} : {e}", exe.display()))
+    let mut cmd = Command::new(&exe);
+    cmd.args(args).current_dir(dir).creation_flags(CREATE_NO_WINDOW).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    let mut mode = PrefillMode::None;
+    let mut type_password: Option<String> = None;
+    if let Some(p) = prefill.filter(|p| !p.account.is_empty()) {
+        cmd.args(&p.extra_args);
+        let cfg = info.interface_root().join("WTF").join("Config.wtf");
+        let mut managed = vec![("accountName", p.account.clone())];
+        let character = !info.is_classic() && p.character_index.is_some();
+        if let (false, Some(i)) = (info.is_classic(), p.character_index) {
+            managed.push(("lastCharacterIndex", i.to_string()));
+        }
+        merge_config_wtf(&cfg, &managed)?;
+        type_password = p.password.clone();
+        mode = PrefillMode::Config { password_typed: type_password.is_some(), character };
+    }
+    let before = if info.is_classic() { pids_of("WowClassic.exe") } else { Vec::new() };
+    let child = cmd.spawn().map_err(|e| format!("{} : {e}", exe.display()))?;
+    if let Some(pw) = type_password {
+        let pid = child.id();
+        let classic = info.is_classic();
+        std::thread::spawn(move || {
+            // 3.4.3 : le processus lancé est Arctium ; le jeu est le WowClassic.exe apparu après le lancement.
+            let target = if classic { wait_new_pid("WowClassic.exe", &before) } else { Some(pid) };
+            if let Some(t) = target {
+                type_into_login(t, &pw);
+            }
+        });
+    }
+    Ok((child, mode))
 }
+
+/// PID des processus d'un nom donné (tasklist, sans fenêtre).
+fn pids_of(image: &str) -> Vec<u32> {
+    let out = Command::new("tasklist").args(["/FI", &format!("IMAGENAME eq {image}"), "/FO", "CSV", "/NH"]).creation_flags(CREATE_NO_WINDOW).output();
+    let Ok(o) = out else { return Vec::new() };
+    String::from_utf8_lossy(&o.stdout).lines().filter_map(|l| l.split("\",\"").nth(1).and_then(|p| p.trim_matches('"').parse().ok())).collect()
+}
+
+fn wait_new_pid(image: &str, before: &[u32]) -> Option<u32> {
+    let start = std::time::Instant::now();
+    while start.elapsed() < std::time::Duration::from_secs(90) {
+        if let Some(p) = pids_of(image).into_iter().find(|p| !before.contains(p)) {
+            return Some(p);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(500));
+    }
+    None
+}
+
+/// Fenêtre principale visible d'un processus.
+fn main_window_of(pid: u32) -> Option<windows_sys::Win32::Foundation::HWND> {
+    use windows_sys::Win32::Foundation::{HWND, LPARAM};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{EnumWindows, GetWindowThreadProcessId, IsWindowVisible};
+    struct Search {
+        pid: u32,
+        found: HWND,
+    }
+    unsafe extern "system" fn cb(hwnd: HWND, l: LPARAM) -> i32 {
+        let s = unsafe { &mut *(l as *mut Search) };
+        let mut p = 0u32;
+        unsafe { GetWindowThreadProcessId(hwnd, &mut p) };
+        if p == s.pid && unsafe { IsWindowVisible(hwnd) } != 0 {
+            s.found = hwnd;
+            return 0;
+        }
+        1
+    }
+    let mut s = Search { pid, found: std::ptr::null_mut() };
+    unsafe { EnumWindows(Some(cb), &mut s as *mut Search as LPARAM) };
+    if s.found.is_null() { None } else { Some(s.found) }
+}
+
+/// Saisie du mot de passe dans l'écran de connexion du client lancé par le launcher : attend sa fenêtre (90 s au
+/// plus), laisse l'écran de connexion se charger, puis envoie les caractères et Entrée à cette fenêtre (le champ mot de
+/// passe a le focus quand le nom de compte est mémorisé). Abandon silencieux si le client se ferme.
+fn type_into_login(pid: u32, password: &str) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_CHAR, WM_KEYDOWN, WM_KEYUP};
+    let start = std::time::Instant::now();
+    let hwnd = loop {
+        if let Some(h) = main_window_of(pid) {
+            break h;
+        }
+        if start.elapsed() > std::time::Duration::from_secs(90) {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(500));
+    };
+    std::thread::sleep(std::time::Duration::from_secs(LOGIN_SCREEN_DELAY_SECS));
+    for u in password.encode_utf16() {
+        unsafe { PostMessageW(hwnd, WM_CHAR, u as usize, 1) };
+        std::thread::sleep(std::time::Duration::from_millis(15));
+    }
+    const VK_RETURN: usize = 0x0D;
+    unsafe {
+        PostMessageW(hwnd, WM_KEYDOWN, VK_RETURN, 0x001C_0001);
+        PostMessageW(hwnd, WM_CHAR, VK_RETURN, 0x001C_0001);
+        PostMessageW(hwnd, WM_KEYUP, VK_RETURN, 0xC01C_0001u32 as isize);
+    }
+}
+
+/// Délai entre l'apparition de la fenêtre du client et l'écran de connexion prêt à recevoir la saisie.
+pub const LOGIN_SCREEN_DELAY_SECS: u64 = 8;
 
 /// Noms des processus du jeu à fermer de force (FERMER LE JEU).
 pub fn game_process_names(info: &ClientInfo) -> &'static [&'static str] {

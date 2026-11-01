@@ -4,3 +4,5 @@
 *.ico binary
 *.cer binary
 *.sh text eol=lf
+# Correctifs du cœur produits par « git diff --output= » : conservés octet pour octet (fins de ligne LF), sinon git apply échoue
+*.patch -text

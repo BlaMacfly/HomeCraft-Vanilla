@@ -8,14 +8,18 @@
 
 use std::path::{Path, PathBuf};
 
-pub const DB_PORT: u16 = 3306; // port par défaut pré-rempli par Keira3 (décision du 2026-10-17 ; avant : 3315, partagé avec l'édition Vanilla)
-pub const AUTH_PORT: u16 = 3724;
-pub const WORLD_PORT: u16 = 8085;
-/// HermesProxy (client 3.4.3) : Battle.net, REST, royaume, instance.
+/// Ports propres à l’édition WoTLK (décision du 2026-11-01, version 1.0) : les éditions Vanilla (3315/3724/8085) et
+/// BC (3726/8087) peuvent tourner en même temps, et un MySQL/MariaDB du système occupe souvent 3306 (port que
+/// Keira3 propose par défaut : il faut y saisir 3316 une fois).
+pub const DB_PORT: u16 = 3316;
+pub const AUTH_PORT: u16 = 3725;
+pub const WORLD_PORT: u16 = 8086;
+/// HermesProxy (client 3.4.3) : Battle.net, REST, royaume, instance. Le port d’instance par défaut de HermesProxy
+/// (8086) est celui du serveur de jeu HomeCraft : il est déplacé sur 8096 (`--set InstancePort=8096`).
 pub const HERMES_BNET_PORT: u16 = 1119;
 pub const HERMES_REST_PORT: u16 = 8081;
 pub const HERMES_REALM_PORT: u16 = 8084;
-pub const HERMES_INSTANCE_PORT: u16 = 8086;
+pub const HERMES_INSTANCE_PORT: u16 = 8096;
 pub const CLIENT_BUILD: u16 = 12340;
 pub const CLASSIC_CLIENT_BUILD: u32 = 54261;
 pub const REALM_NAME: &str = "HomeCraft";

@@ -88,7 +88,7 @@ $results['diagnostic exporté'] = ($t -match 'diagnostic exporté') -and $diag
 if ($diag) {
     $conf = Read-ZipEntry $diag.FullName 'worldserver.conf'
     $pb = Read-ZipEntry $diag.FullName 'playerbots.conf'
-    $results['diagnostic : mots de passe masqués (worldserver.conf, playerbots.conf)'] = ($conf -match 'WorldDatabaseInfo = "<masqué>"') -and ($conf -match 'PlayerbotsDatabaseInfo = "<masqué>"') -and -not ($conf -match ';3315;acore;') -and -not ($pb -match ';3315;acore;')
+    $results['diagnostic : mots de passe masqués (worldserver.conf, playerbots.conf)'] = ($conf -match 'WorldDatabaseInfo = "<masqué>"') -and ($conf -match 'PlayerbotsDatabaseInfo = "<masqué>"') -and -not ($conf -match ';3316;acore;') -and -not ($pb -match ';3316;acore;')
     $entries = Get-ZipEntryNames $diag.FullName
     $results['diagnostic : launcher.log et etat.txt joints'] = ($entries -contains 'launcher.log') -and ($entries -contains 'etat.txt')
 }

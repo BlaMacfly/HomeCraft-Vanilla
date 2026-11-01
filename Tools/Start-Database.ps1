@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-    Démarre le serveur MySQL 8.4 portable du projet sur 127.0.0.1:3306 (initialise le datadir au premier lancement).
+    Démarre le serveur MySQL 8.4 portable du projet sur 127.0.0.1:3316 (initialise le datadir au premier lancement).
     Remplace Start-MariaDB.ps1 de l'édition Vanilla : AzerothCore exige MySQL 8 (MariaDB rejetée au démarrage).
 #>
 [CmdletBinding()]

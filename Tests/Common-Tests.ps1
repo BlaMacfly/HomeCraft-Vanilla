@@ -18,8 +18,15 @@ function Test-Port {
 }
 
 function Get-ServerProcesses {
-    # Processus serveur ou launcher encore vivants (vide si tout est arrêté).
-    return @(Get-Process | Where-Object { $script:ServerProcessNames -contains $_.ProcessName })
+    # Processus serveur ou launcher de CETTE installation encore vivants (vide si tout est arrêté). Le chemin compte, pas
+    # seulement le nom : d'autres projets du poste ont aussi un authserver.exe / worldserver.exe (RappelzCore).
+    $root = (Resolve-Path $ProjectRoot).Path.TrimEnd('\') + '\'
+    return @(Get-Process | Where-Object { $script:ServerProcessNames -contains $_.ProcessName -and $_.Path -and $_.Path.StartsWith($root, [StringComparison]::OrdinalIgnoreCase) })
+}
+
+function Get-HomeCraftLaunchers {
+    # Tout launcher HomeCraft du poste (Vanilla, BC, WoTLK), quelle que soit son installation.
+    return @(Get-Process | Where-Object { $_.ProcessName -like 'HomeCraft Edition*' -or $_.ProcessName -like 'homecraft-*-launcher' -or $_.ProcessName -eq 'vanilla-solo-launcher' })
 }
 
 function Assert-ServicesStopped {
@@ -27,6 +34,7 @@ function Assert-ServicesStopped {
     $busy = @()
     foreach ($p in $Layout.DbPort, $Layout.AuthPort, $Layout.WorldPort) { if (Test-Port $p) { $busy += "port $p occupé" } }
     foreach ($p in Get-ServerProcesses) { $busy += "processus $($p.ProcessName) (PID $($p.Id))" }
+    foreach ($p in Get-HomeCraftLaunchers) { $busy += "launcher $($p.ProcessName) (PID $($p.Id), $($p.Path))" }
     if ($busy.Count -gt 0) { throw "Serveur ou launcher en cours d'exécution : $($busy -join ', '). Arrêter d'abord (aucun test lancé)." }
 }
 

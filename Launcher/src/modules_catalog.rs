@@ -51,6 +51,44 @@ pub const MODULES: &[ModuleDef] = &[
     m("mod-transmog", "Transmogrification", "Change l'apparence de l'équipement auprès d'un PNJ.", "transmog.conf", "Transmogrification.Enable"),
 ];
 
+/// Libellé et description anglais par identifiant (interface en anglais ; test `modules_traduits`).
+const EN: &[(&str, &str, &str)] = &[
+    ("mod-1v1-arena", "1v1 arena", "Duel arena queue (registration NPC, .1v1 command)."),
+    ("mod-ah-bot", "Stocked auction house (AHBot)", "Automatic auction house seller (Sylvania market prices, guaranteed stock). Enabled, with its seller, in the Settings tab."),
+    ("mod-ale", "Lua scripting engine (ALE / Eluna)", "Runs the Lua scripts of the lua_scripts folder."),
+    ("mod-anticheat", "Anticheat", "Cheat detection (speed, fly, wall climbing). Pointless solo, but harmless."),
+    ("mod-arac", "All races, all classes (ARAC)", "Lifts the race/class restrictions at character creation (client-side DBC needed)."),
+    ("mod-autobalance", "AutoBalance", "Scales instance creature health and damage to the group size: essential solo with companions."),
+    ("mod-cfbg", "Cross-faction battlegrounds (CFBG)", "Alliance and Horde mixed in battlegrounds to fill the queues."),
+    ("mod-challenge-modes", "Challenge modes", "Hardcore, semi-hardcore, crafted items only, limited item level… chosen per character at an NPC."),
+    ("mod-character-services", "Character services", "Name, appearance, race and faction change through an NPC."),
+    ("mod-combat-lock-rescue", "Stuck combat rescue", "Takes a character stuck “in combat” out of combat."),
+    ("mod-dk-acherus-rescue", "Acherus rescue (death knight)", "Helps a death knight stuck in the starting zone."),
+    ("mod-junk-to-gold", "Junk to gold", "Turns looted grey items into money automatically."),
+    ("mod-morphsummon", "Summon morphing", "Changes the look of pets and summons."),
+    ("mod-mythic-plus", "Mythic +", "Dungeons of increasing difficulty with keys and affixes (Sylvania version)."),
+    ("mod-npc-free-professions", "Free professions NPC", "NPC teaching professions for free."),
+    ("mod-npc-morph", "Morph NPC", "NPC changing the player's look."),
+    ("mod-pet-loot", "Pet loot", "The pet loots killed creatures."),
+    ("mod-phase-aura-rescue", "Phase rescue", "Removes phase auras that make a character invisible to the world."),
+    ("mod-playerbots", "PlayerBots", "Player bots (companions and random population). Detailed settings in the PlayerBots tab."),
+    ("mod-skip-dk-starting-area", "Skip the death knight starting area", "The death knight starts directly outside Acherus, starting quests completed."),
+    ("mod-solo-lfg", "Solo Dungeon Finder", "Lets you start the Dungeon Finder without a full group."),
+    ("mod-solocraft", "Solocraft", "Strengthens players in instances according to the group size (alternative or complement to AutoBalance)."),
+    ("mod-sylvania-events", "Sylvania events", "Seasonal events of the Sylvania realm (disabled by default solo)."),
+    ("mod-transmog", "Transmogrification", "Changes the look of your gear at an NPC."),
+];
+
+/// Libellé dans la langue de l'interface.
+pub fn label(id: &str, fr: &'static str) -> &'static str {
+    if crate::i18n::is_en() { EN.iter().find(|e| e.0 == id).map(|e| e.1).unwrap_or(fr) } else { fr }
+}
+
+/// Description dans la langue de l'interface.
+pub fn description(id: &str, fr: &'static str) -> &'static str {
+    if crate::i18n::is_en() { EN.iter().find(|e| e.0 == id).map(|e| e.2).unwrap_or(fr) } else { fr }
+}
+
 /// Valeur actuelle d'une clé dans un `.conf` (première occurrence hors commentaire).
 pub fn read_key(text: &str, key: &str) -> Option<String> {
     text.lines().find_map(|l| {
@@ -105,4 +143,15 @@ pub fn states(modules_dir: &std::path::Path) -> Vec<ModuleState> {
 
 pub fn find(id: &str) -> Option<&'static ModuleDef> {
     MODULES.iter().find(|m| m.id == id)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn modules_traduits() {
+        for m in super::MODULES {
+            assert!(super::EN.iter().any(|e| e.0 == m.id), "module non traduit : {}", m.id);
+        }
+        assert_eq!(super::EN.len(), super::MODULES.len());
+    }
 }

@@ -44,6 +44,8 @@ pub struct Settings {
     pub realm_name: String,
     /// Arguments supplémentaires passés à HermesProxy.exe (ex. surcharges `--Section:Clé=Valeur`)
     pub hermes_args: String,
+    /// Langue de l'interface : "fr" ou "en"
+    pub language: String,
 }
 
 impl Default for Settings {
@@ -62,6 +64,7 @@ impl Default for Settings {
             auto_backup_keep: 10,
             realm_name: crate::paths::REALM_NAME.into(),
             hermes_args: String::new(),
+            language: "fr".into(),
         }
     }
 }

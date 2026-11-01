@@ -5,7 +5,7 @@ use crate::backup::{self, BackupInfo};
 use crate::client::{self, ClientInfo};
 use crate::credentials;
 use crate::db::{self, MySql, QueryResult};
-use crate::i18n::fr;
+use crate::tr;
 use crate::paths::{Layout, ALL_DATABASES, AUTH_PORT, DB_PORT, DB_WORLD, HERMES_BNET_PORT, WORLD_PORT};
 use crate::repair::{self, ExtractStep, VerifyReport};
 use crate::server::{self, AuthServer, HermesProxy, WorldServer};
@@ -39,18 +39,18 @@ pub enum State {
 impl State {
     pub fn label(self) -> &'static str {
         match self {
-            State::NotInstalled => fr::STATE_NOT_INSTALLED,
-            State::Installed => fr::STATE_INSTALLED,
-            State::Verifying => fr::STATE_VERIFYING,
-            State::Initializing => fr::STATE_INITIALIZING,
-            State::StartingDb => fr::STATE_STARTING_DB,
-            State::StartingAuth => fr::STATE_STARTING_AUTH,
-            State::StartingWorld => fr::STATE_STARTING_WORLD,
-            State::Ready => fr::STATE_READY,
-            State::Playing => fr::STATE_PLAYING,
-            State::Stopping => fr::STATE_STOPPING,
-            State::Error => fr::STATE_ERROR,
-            State::Repairing => fr::STATE_REPAIRING,
+            State::NotInstalled => tr!(STATE_NOT_INSTALLED),
+            State::Installed => tr!(STATE_INSTALLED),
+            State::Verifying => tr!(STATE_VERIFYING),
+            State::Initializing => tr!(STATE_INITIALIZING),
+            State::StartingDb => tr!(STATE_STARTING_DB),
+            State::StartingAuth => tr!(STATE_STARTING_AUTH),
+            State::StartingWorld => tr!(STATE_STARTING_WORLD),
+            State::Ready => tr!(STATE_READY),
+            State::Playing => tr!(STATE_PLAYING),
+            State::Stopping => tr!(STATE_STOPPING),
+            State::Error => tr!(STATE_ERROR),
+            State::Repairing => tr!(STATE_REPAIRING),
         }
     }
     pub fn is_busy(self) -> bool {
@@ -105,6 +105,8 @@ pub struct Snapshot {
     pub mmaps: MmapsStatus,
     /// Modules du cœur et leur activation (lue dans configs/modules/*.conf)
     pub modules: Vec<crate::modules_catalog::ModuleState>,
+    /// Clients ouverts : (profil, libellé)
+    pub games: Vec<(Option<String>, String)>,
 }
 
 /// État des cartes de déplacement (mmaps), générées en arrière-plan.
@@ -178,7 +180,23 @@ pub enum Command {
     ModuleSetEnabled(String, bool),
     /// Rétablit le modèle .conf.dist du module
     ModuleReset(String),
+    /// Lance un client avec le préremplissage d'un profil (un client par profil)
+    PlayProfile(crate::profiles::Profile),
+    /// Invité d'une partie multijoueur : client lancé sans serveur local (connexion à l'hôte par le réseau)
+    PlayGuest(Option<crate::profiles::Profile>),
+    /// Réglages de l'IA des bots enregistrés (UserData\ai-settings.json) : pont relancé, serveur en marche reconfiguré
+    AiSettingsChanged,
     Shutdown,
+}
+
+/// Un client de jeu lancé par le launcher.
+struct GameProc {
+    /// Profil utilisé (None : lancement simple)
+    profile: Option<String>,
+    label: String,
+    child: Child,
+    /// Client 3.4.3 : le processus lancé est Arctium, qui se termine dès le jeu ouvert ; on suit alors WowClassic.exe
+    classic: bool,
 }
 
 pub struct Orchestrator {
@@ -196,7 +214,8 @@ pub struct Orchestrator {
     auth: Option<AuthServer>,
     world: Option<WorldServer>,
     hermes: Option<HermesProxy>,
-    game: Option<Child>,
+    /// Clients lancés par ce launcher (un par profil au plus ; plusieurs pour le multiboxing)
+    games: Vec<GameProc>,
     log_file: Option<std::fs::File>,
     /// mmaps_generator en arrière-plan
     mmaps_job: Option<Child>,
@@ -205,7 +224,7 @@ pub struct Orchestrator {
 pub fn spawn(layout: Layout, settings: Settings) -> (Arc<Mutex<Snapshot>>, Sender<Command>) {
     let shared = Arc::new(Mutex::new(Snapshot {
         state: State::Installed,
-        message: fr::MSG_IDLE.into(),
+        message: tr!(MSG_IDLE).into(),
         error: None,
         progress: 0.0,
         db_up: false,
@@ -235,6 +254,7 @@ pub fn spawn(layout: Layout, settings: Settings) -> (Arc<Mutex<Snapshot>>, Sende
         table_dirty: false,
         mmaps: MmapsStatus::Unknown,
         modules: crate::modules_catalog::states(&layout.server_config().join("modules")),
+        games: Vec::new(),
     }));
     let (tx, rx) = mpsc::channel();
     let (log_tx, log_rx) = mpsc::channel();
@@ -243,7 +263,7 @@ pub fn spawn(layout: Layout, settings: Settings) -> (Arc<Mutex<Snapshot>>, Sende
         .name("orchestrateur".into())
         .spawn(move || {
             let log_file = std::fs::create_dir_all(layout.logs()).ok().and_then(|_| std::fs::OpenOptions::new().create(true).append(true).open(layout.launcher_log()).ok());
-            let mut o = Orchestrator { layout, settings, shared: shared2, rx, log_tx, log_rx, db: None, db_owned: false, db_annex: false, auth: None, world: None, hermes: None, game: None, log_file, mmaps_job: None };
+            let mut o = Orchestrator { layout, settings, shared: shared2, rx, log_tx, log_rx, db: None, db_owned: false, db_annex: false, auth: None, world: None, hermes: None, games: Vec::new(), log_file, mmaps_job: None };
             o.run();
         })
         .expect("thread orchestrateur");
@@ -316,7 +336,7 @@ impl Orchestrator {
             let mut s = self.shared.lock().unwrap();
             s.readonly = true;
             s.state = State::NotInstalled;
-            s.message = fr::RO_TITLE.into();
+            s.message = tr!(RO_TITLE).into();
         } else {
             self.verify(false);
             self.refresh_backups();
@@ -344,14 +364,49 @@ impl Orchestrator {
         match cmd {
             Command::StartAll => {
                 if self.start_all() {
-                    self.set(State::Ready, fr::MSG_READY, 1.0);
+                    self.set(State::Ready, tr!(MSG_READY), 1.0);
                 }
             }
             Command::Play => {
+                if crate::network::guest_active() {
+                    self.play_with(None, true);
+                    return;
+                }
                 if !self.state().services_up() && !self.start_all() {
                     return;
                 }
-                self.play();
+                self.play_with(None, false);
+            }
+            Command::PlayProfile(p) => {
+                if crate::network::guest_active() {
+                    self.play_with(Some(p), true);
+                    return;
+                }
+                if !self.state().services_up() && !self.start_all() {
+                    return;
+                }
+                self.play_with(Some(p), false);
+            }
+            Command::PlayGuest(p) => {
+                if !crate::network::guest_active() {
+                    self.notice(tr!(NET_NOT_GUEST).into());
+                    return;
+                }
+                self.play_with(p, true);
+            }
+            Command::AiSettingsChanged => {
+                if self.world.is_some() {
+                    match crate::ai_bridge::restart(&self.layout) {
+                        Ok(on) => self.log(if on { "pont IA relancé avec les nouveaux réglages" } else { "pont IA arrêté (IA désactivée)" }),
+                        Err(e) => self.log(format!("pont IA non démarré : {e}")),
+                    }
+                    // playerbots.conf régénéré puis relu par le serveur (le correctif du module relit ses clés à chaque demande).
+                    let r = self.db.as_ref().map(|db| server::generate_configs(&self.layout, db, &self.settings)).unwrap_or(Ok(()));
+                    match r {
+                        Ok(()) => self.console("reload config"),
+                        Err(e) => self.log(format!("configuration de l'IA non appliquée : {e}")),
+                    }
+                }
             }
             Command::StopAll => self.stop_all(),
             Command::Verify => self.verify(true),
@@ -373,7 +428,7 @@ impl Orchestrator {
                 match repair::export_diagnostic(&self.layout, report.as_ref()) {
                     Ok(p) => {
                         self.log(format!("diagnostic exporté : {}", p.display()));
-                        self.notice(format!("{}{}", fr::MSG_DIAG_DONE, p.display()));
+                        self.notice(format!("{}{}", tr!(MSG_DIAG_DONE), p.display()));
                     }
                     Err(e) => self.log(format!("diagnostic : {e}")),
                 }
@@ -394,9 +449,21 @@ impl Orchestrator {
             }
             Command::SetPassword { user, pass } => self.console(&format!("account set password {user} {pass} {pass}")),
             Command::DeleteAccount(user) => {
-                if self.state() == State::Playing {
-                    self.notice(fr::ACC_DELETE_PLAYING.into());
+                if self.state().is_busy() {
                     return;
+                }
+                // Seul un compte dont un personnage est en jeu ne peut pas être supprimé (jeu ouvert sur un autre
+                // compte, serveur arrêté : la suppression reste possible).
+                if self.world.is_some() {
+                    let upper = user.to_ascii_uppercase().replace('\'', "");
+                    let online = self.db.as_ref().and_then(|d| d.root_conn().ok()).and_then(|mut c| {
+                        use mysql::prelude::Queryable;
+                        c.query_first::<u64, _>(format!("SELECT COUNT(*) FROM acore_characters.characters ch JOIN acore_auth.account a ON a.id=ch.account WHERE UPPER(a.username)='{upper}' AND ch.online=1")).ok().flatten()
+                    });
+                    if online.unwrap_or(0) > 0 {
+                        self.notice(tr!(acc_delete_online)(&user));
+                        return;
+                    }
                 }
                 if self.world.is_some() {
                     // Le serveur supprime lui-même le compte et ses personnages.
@@ -409,9 +476,9 @@ impl Orchestrator {
                     match r {
                         Ok(n) => {
                             self.log(format!("compte {user} supprimé ({n} personnage(s))"));
-                            self.notice(format!("{} {user} ({n} {})", fr::ACC_DELETED, fr::BK_CHARS.to_lowercase()));
+                            self.notice(format!("{} {user} ({n} {})", tr!(ACC_DELETED), tr!(BK_CHARS).to_lowercase()));
                         }
-                        Err(e) => self.notice(format!("{} : {e}", fr::ACC_DELETE_FAIL)),
+                        Err(e) => self.notice(format!("{} : {e}", tr!(ACC_DELETE_FAIL))),
                     }
                     self.refresh_accounts();
                     if was_temp {
@@ -427,7 +494,7 @@ impl Orchestrator {
                 self.refresh_accounts();
             }
             Command::ListTables(dbname) => {
-                let r = self.db.as_ref().ok_or(fr::DB_NEED_DB.to_string()).and_then(|d| d.tables(&dbname));
+                let r = self.db.as_ref().ok_or(tr!(DB_NEED_DB).to_string()).and_then(|d| d.tables(&dbname));
                 let mut s = self.shared.lock().unwrap();
                 match r {
                     Ok(t) => s.tables = t,
@@ -435,11 +502,11 @@ impl Orchestrator {
                 }
             }
             Command::Query { db: dbname, sql } => {
-                let r = self.db.as_ref().ok_or(fr::DB_NEED_DB.to_string()).and_then(|d| d.query(Some(&dbname), &sql, 500));
+                let r = self.db.as_ref().ok_or(tr!(DB_NEED_DB).to_string()).and_then(|d| d.query(Some(&dbname), &sql, 500));
                 self.shared.lock().unwrap().query = Some(r);
             }
             Command::Exec { db: dbname, sql } => {
-                let r = self.db.as_ref().ok_or(fr::DB_NEED_DB.to_string()).and_then(|d| d.exec(Some(&dbname), &sql));
+                let r = self.db.as_ref().ok_or(tr!(DB_NEED_DB).to_string()).and_then(|d| d.exec(Some(&dbname), &sql));
                 match &r {
                     Ok(n) => self.log(format!("SQL ({dbname}) : {n} ligne(s) affectée(s) — {}", sql.chars().take(160).collect::<String>())),
                     Err(e) => self.log(format!("SQL ({dbname}) ERREUR : {e}")),
@@ -449,7 +516,7 @@ impl Orchestrator {
                 s.table_dirty = true;
             }
             Command::LoadTable { db: dbname, table, filter, order, offset } => {
-                let r = self.db.as_ref().ok_or(fr::DB_NEED_DB.to_string()).and_then(|d| {
+                let r = self.db.as_ref().ok_or(tr!(DB_NEED_DB).to_string()).and_then(|d| {
                     let cols = d.table_columns(&dbname, &table)?;
                     let (page, total) = d.table_rows(&dbname, &table, &filter, order.as_ref().map(|(c, a)| (c.as_str(), *a)), offset, 200)?;
                     Ok(TableView { db: dbname.clone(), table: table.clone(), columns: cols, page, total, offset })
@@ -476,7 +543,7 @@ impl Orchestrator {
             Command::RefreshAddons => self.refresh_addons(),
             Command::AddonAdd(src) => {
                 if self.state() == State::Playing {
-                    self.notice(fr::ADDON_PLAYING.into());
+                    self.notice(tr!(ADDON_PLAYING).into());
                     return;
                 }
                 let prev = self.shared.lock().unwrap().message.clone();
@@ -485,16 +552,16 @@ impl Orchestrator {
                 match crate::addons::add_from_zip(&src, &root, &|m| shared.lock().unwrap().message = m.to_string()) {
                     Ok(names) => {
                         self.log(format!("AddOns installés : {} (depuis {})", names.join(", "), src.display()));
-                        self.notice(format!("{} {}", fr::ADDON_ADDED, names.join(", ")));
+                        self.notice(format!("{} {}", tr!(ADDON_ADDED), names.join(", ")));
                     }
-                    Err(e) => self.notice(format!("{} : {e}", fr::ADDON_ADD_FAIL)),
+                    Err(e) => self.notice(format!("{} : {e}", tr!(ADDON_ADD_FAIL))),
                 }
                 self.shared.lock().unwrap().message = prev;
                 self.refresh_addons();
             }
             Command::AddonSetActive(name, active) => {
                 if self.state() == State::Playing {
-                    self.notice(fr::ADDON_PLAYING.into());
+                    self.notice(tr!(ADDON_PLAYING).into());
                     return;
                 }
                 let entries = crate::addons::list(&self.client_info().interface_root());
@@ -508,7 +575,7 @@ impl Orchestrator {
             }
             Command::AddonRemove(name) => {
                 if self.state() == State::Playing {
-                    self.notice(fr::ADDON_PLAYING.into());
+                    self.notice(tr!(ADDON_PLAYING).into());
                     return;
                 }
                 let entries = crate::addons::list(&self.client_info().interface_root());
@@ -522,7 +589,7 @@ impl Orchestrator {
             }
             Command::PatchSetActive(name, active) => {
                 if self.state() == State::Playing {
-                    self.notice(fr::PATCH_PLAYING.into());
+                    self.notice(tr!(PATCH_PLAYING).into());
                     return;
                 }
                 let info = self.client_info();
@@ -538,7 +605,7 @@ impl Orchestrator {
             }
             Command::PatchAdd(src) => {
                 if self.state() == State::Playing {
-                    self.notice(fr::PATCH_PLAYING.into());
+                    self.notice(tr!(PATCH_PLAYING).into());
                     return;
                 }
                 let prev = self.shared.lock().unwrap().message.clone();
@@ -547,16 +614,16 @@ impl Orchestrator {
                 match crate::patches::add(&src, &info.dir, &info.locale, &|m| shared.lock().unwrap().message = m.to_string()) {
                     Ok(name) => {
                         self.log(format!("patch ajouté : {name} (depuis {})", src.display()));
-                        self.notice(format!("{} {name}", fr::PATCH_ADDED));
+                        self.notice(format!("{} {name}", tr!(PATCH_ADDED)));
                     }
-                    Err(e) => self.notice(format!("{} : {e}", fr::PATCH_ADD_FAIL)),
+                    Err(e) => self.notice(format!("{} : {e}", tr!(PATCH_ADD_FAIL))),
                 }
                 self.shared.lock().unwrap().message = prev;
                 self.refresh_patches();
             }
             Command::PatchRemove(name) => {
                 if self.state() == State::Playing {
-                    self.notice(fr::PATCH_PLAYING.into());
+                    self.notice(tr!(PATCH_PLAYING).into());
                     return;
                 }
                 let info = self.client_info();
@@ -571,7 +638,7 @@ impl Orchestrator {
             }
             Command::DeleteBots => {
                 if self.world.is_some() || self.state().is_busy() {
-                    self.notice(fr::BOTPOOL_DELETE_RUNNING.into());
+                    self.notice(tr!(BOTPOOL_DELETE_RUNNING).into());
                     return;
                 }
                 let was_temp = self.db.is_none();
@@ -594,10 +661,10 @@ impl Orchestrator {
                     Ok(()) => {
                         self.log(format!("module {id} {}", if on { "activé" } else { "désactivé" }));
                         if self.state().services_up() {
-                            self.notice(fr::MOD_RESTART_HINT.into());
+                            self.notice(tr!(MOD_RESTART_HINT).into());
                         }
                     }
-                    Err(e) => self.notice(format!("{} : {e}", fr::MOD_FAIL)),
+                    Err(e) => self.notice(format!("{} : {e}", tr!(MOD_FAIL))),
                 }
                 self.refresh_modules();
             }
@@ -605,25 +672,26 @@ impl Orchestrator {
                 match server::reset_module_conf(&self.layout, &id) {
                     Ok(()) => {
                         self.log(format!("module {id} : configuration rétablie depuis le modèle"));
-                        self.notice(fr::MOD_RESET_DONE.into());
+                        self.notice(tr!(MOD_RESET_DONE).into());
                     }
-                    Err(e) => self.notice(format!("{} : {e}", fr::MOD_FAIL)),
+                    Err(e) => self.notice(format!("{} : {e}", tr!(MOD_FAIL))),
                 }
                 self.refresh_modules();
             }
             Command::KillGame => {
-                if let Some(mut g) = self.game.take() {
-                    let _ = g.kill();
-                    let _ = g.wait();
-                    self.log("jeu fermé de force à la demande de l'utilisateur");
+                for mut g in std::mem::take(&mut self.games) {
+                    let _ = g.child.kill();
+                    let _ = g.child.wait();
+                    self.log(format!("jeu fermé de force à la demande de l'utilisateur ({})", g.label));
                 }
+                self.shared.lock().unwrap().games.clear();
                 let info = self.client_info();
                 for name in client::game_process_names(&info) {
                     let _ = std::process::Command::new("taskkill").args(["/F", "/IM", name]).creation_flags(crate::db::CREATE_NO_WINDOW).output();
                 }
                 self.log(format!("processus du jeu terminés (client : {})", info.dir.display()));
                 if self.state() == State::Playing {
-                    self.set(State::Ready, fr::MSG_READY, 1.0);
+                    self.set(State::Ready, tr!(MSG_READY), 1.0);
                 }
             }
             Command::Shutdown => {}
@@ -651,13 +719,13 @@ impl Orchestrator {
 
     /// Installation depuis un support en lecture seule : copie intégrale vers `dest`, puis lancement du launcher copié.
     fn install_to(&mut self, dest: &std::path::Path) {
-        self.set(State::Repairing, fr::MSG_INSTALLING, 0.0);
+        self.set(State::Repairing, tr!(MSG_INSTALLING), 0.0);
         let shared = self.shared.clone();
         let r = std::fs::create_dir_all(dest).map_err(|e| e.to_string()).and_then(|_| {
             util::copy_tree(&self.layout.root, dest, &["UserData", "Logs", "target", "Build"], &|i, n| {
                 let mut s = shared.lock().unwrap();
                 s.progress = i as f32 / n.max(1) as f32;
-                s.message = format!("{} {i}/{n}", fr::MSG_INSTALLING);
+                s.message = format!("{} {i}/{n}", tr!(MSG_INSTALLING));
             })
         });
         match r {
@@ -669,7 +737,7 @@ impl Orchestrator {
                 self.log(if launched { "launcher installé démarré" } else { "lancement du launcher installé impossible : ouvrez-le manuellement" });
                 let mut s = self.shared.lock().unwrap();
                 s.state = State::NotInstalled;
-                s.message = fr::MSG_INSTALLED.into();
+                s.message = tr!(MSG_INSTALLED).into();
                 s.progress = 0.0;
                 s.exit_requested = launched;
             }
@@ -699,34 +767,48 @@ impl Orchestrator {
             self.stop_services_quiet();
             return;
         }
-        if state == State::Playing {
-            if let Some(g) = self.game.as_mut() {
-                if let Ok(Some(st)) = g.try_wait() {
-                    self.log(format!("jeu terminé (code {:?})", st.code()));
-                    self.game = None;
-                    // Client 3.4.3 : le processus lancé est Arctium, qui se termine dès que le jeu est ouvert ;
-                    // on surveille alors WowClassic.exe lui-même.
-                    if self.client_info().is_classic() && process_running("WowClassic.exe") {
-                        return;
-                    }
-                    self.set(State::Ready, fr::MSG_READY, 1.0);
-                    if self.settings.auto_backup {
-                        self.backup(fr::BK_AUTO_LABEL);
-                        self.rotate_auto_backups();
-                        self.set_message(fr::MSG_READY.into());
-                    }
-                }
-            } else if self.client_info().is_classic() && !process_running("WowClassic.exe") {
-                self.log("jeu terminé (WowClassic.exe)");
-                self.set(State::Ready, fr::MSG_READY, 1.0);
-                if self.settings.auto_backup {
-                    self.backup(fr::BK_AUTO_LABEL);
-                    self.rotate_auto_backups();
-                    self.set_message(fr::MSG_READY.into());
-                }
+        self.poll_games();
+        // Dernier client fermé : retour à PRÊT et sauvegarde automatique.
+        if state == State::Playing && self.games.is_empty() {
+            self.set(State::Ready, tr!(MSG_READY), 1.0);
+            if self.settings.auto_backup {
+                self.backup(tr!(BK_AUTO_LABEL));
+                self.rotate_auto_backups();
+                self.set_message(tr!(MSG_READY).into());
             }
         }
         self.poll_mmaps();
+    }
+
+    /// Retire les clients fermés. Client 3.4.3 : le processus lancé est Arctium, qui se termine dès que le jeu est
+    /// ouvert ; tant qu'un WowClassic.exe tourne, les clients 3.4.3 lancés par ce launcher restent comptés ouverts.
+    fn poll_games(&mut self) {
+        if self.games.is_empty() {
+            return;
+        }
+        let before = self.games.len();
+        let classic_running = self.games.iter().any(|g| g.classic) && process_running("WowClassic.exe");
+        let mut closed: Vec<String> = Vec::new();
+        self.games.retain_mut(|g| match g.child.try_wait() {
+            Ok(None) => true,
+            Ok(Some(_)) if g.classic && classic_running => true,
+            Ok(Some(st)) => {
+                closed.push(format!("jeu terminé (code {:?}, {})", st.code(), g.label));
+                false
+            }
+            Err(_) => false,
+        });
+        for l in closed {
+            self.log(l);
+        }
+        if self.games.len() != before {
+            self.publish_games();
+        }
+    }
+
+    fn publish_games(&mut self) {
+        let list = self.games.iter().map(|g| (g.profile.clone(), g.label.clone())).collect();
+        self.shared.lock().unwrap().games = list;
     }
 
     // ------------------------------------------------------------------ mmaps en arrière-plan
@@ -734,7 +816,7 @@ impl Orchestrator {
     fn start_mmaps(&mut self, force: bool) {
         if self.mmaps_job.is_some() {
             if force {
-                self.notice(fr::MMAPS_ALREADY_RUNNING.into());
+                self.notice(tr!(MMAPS_ALREADY_RUNNING).into());
             }
             return;
         }
@@ -814,7 +896,7 @@ impl Orchestrator {
 
     fn rotate_auto_backups(&mut self) {
         let keep = self.settings.auto_backup_keep.max(1) as usize;
-        let auto: Vec<_> = backup::list(&self.layout).into_iter().filter(|b| b.manifest.label == fr::BK_AUTO_LABEL).collect();
+        let auto: Vec<_> = backup::list(&self.layout).into_iter().filter(|b| b.manifest.label == tr!(BK_AUTO_LABEL)).collect();
         let mut removed = 0;
         for b in auto.iter().skip(keep) {
             if std::fs::remove_file(&b.path).is_ok() {
@@ -834,19 +916,19 @@ impl Orchestrator {
             return;
         }
         if st == State::Playing {
-            self.notice(fr::WORLD_REIMPORT_PLAYING.into());
+            self.notice(tr!(WORLD_REIMPORT_PLAYING).into());
             return;
         }
         if st.services_up() {
-            self.set(State::Stopping, fr::MSG_STOPPING, 0.3);
+            self.set(State::Stopping, tr!(MSG_STOPPING), 0.3);
             self.stop_world_only();
         }
-        self.set(State::Repairing, fr::MSG_WORLD_REIMPORT, 0.2);
+        self.set(State::Repairing, tr!(MSG_WORLD_REIMPORT), 0.2);
         let r = self.ensure_db().and_then(|db| {
             let shared = self.shared.clone();
             let tx = self.log_tx.clone();
             db.import_dumps(&[DB_WORLD], &|step| {
-                shared.lock().unwrap().message = format!("{} ({step})", fr::MSG_WORLD_REIMPORT);
+                shared.lock().unwrap().message = format!("{} ({step})", tr!(MSG_WORLD_REIMPORT));
                 let _ = tx.send(format!("import : {step}"));
             })
         });
@@ -855,7 +937,7 @@ impl Orchestrator {
         match r {
             Ok(()) => {
                 self.log("base monde réimportée (personnages et comptes conservés)");
-                self.set(State::Installed, fr::MSG_WORLD_REIMPORT_DONE, 0.0);
+                self.set(State::Installed, tr!(MSG_WORLD_REIMPORT_DONE), 0.0);
             }
             Err(e) => self.fail("réimport de la base monde", e),
         }
@@ -900,21 +982,21 @@ impl Orchestrator {
         }
         if full && !prev.is_busy() {
             let restore_state = prev;
-            self.set(State::Verifying, fr::MSG_VERIFYING_FILES, 0.1);
+            self.set(State::Verifying, tr!(MSG_VERIFYING_FILES), 0.1);
             let report = self.build_report();
             self.log(format!("fichiers gérés : {} vérifiés, {} manquants, {} altérés", report.checked, report.missing.len(), report.altered.len()));
             let mut s = self.shared.lock().unwrap();
             s.report = Some(report);
             s.report_fresh = true;
             s.state = restore_state;
-            s.message = if restore_state.services_up() { fr::MSG_READY.into() } else { fr::MSG_IDLE.into() };
+            s.message = if restore_state.services_up() { tr!(MSG_READY).into() } else { tr!(MSG_IDLE).into() };
             s.progress = 0.0;
             return;
         }
         if !prev.services_up() && !prev.is_busy() {
             let mut s = self.shared.lock().unwrap();
             s.state = if all { State::Installed } else { State::NotInstalled };
-            s.message = if all { fr::MSG_IDLE.into() } else { fr::MSG_NOT_INSTALLED.into() };
+            s.message = if all { tr!(MSG_IDLE).into() } else { tr!(MSG_NOT_INSTALLED).into() };
         }
     }
 
@@ -927,18 +1009,18 @@ impl Orchestrator {
                 let (missing, altered) = repair::verify_files(&self.layout, &m, &|i, n| {
                     let mut s = shared.lock().unwrap();
                     s.progress = i as f32 / n.max(1) as f32;
-                    s.message = format!("{} {i}/{n}", fr::MSG_VERIFYING_FILES);
+                    s.message = format!("{} {i}/{n}", tr!(MSG_VERIFYING_FILES));
                 });
                 report.checked = m.files.len();
                 report.missing = missing;
                 report.altered = altered;
             }
-            None => report.notes.push(fr::RPT_MANIFEST_MISSING.into()),
+            None => report.notes.push(tr!(RPT_MANIFEST_MISSING).into()),
         }
         report.data = repair::data_status(&self.layout);
         report.db_ok = self.db.as_ref().filter(|d| d.ping()).map(|d| d.databases_missing().map(|m| m.is_empty()).unwrap_or(false) && d.databases_without_schema().map(|m| m.is_empty()).unwrap_or(false));
         if !report.files_ok() {
-            report.notes.push(fr::RPT_UNREPAIRABLE.into());
+            report.notes.push(tr!(RPT_UNREPAIRABLE).into());
         }
         report
     }
@@ -994,10 +1076,10 @@ impl Orchestrator {
             return;
         }
         let services_were_up = st.services_up();
-        self.set(State::Repairing, fr::MSG_REPAIR, 0.05);
+        self.set(State::Repairing, tr!(MSG_REPAIR), 0.05);
         let mut notes: Vec<String> = Vec::new();
         let result: Result<(), String> = (|| {
-            self.set_message(format!("{} (base de données)", fr::MSG_REPAIR));
+            self.set_message(format!("{} (base de données)", tr!(MSG_REPAIR)));
             let db = self.ensure_db()?;
             let mut missing: Vec<&str> = db.databases_missing()?;
             for d in db.databases_without_schema()? {
@@ -1014,7 +1096,7 @@ impl Orchestrator {
                 let shared = self.shared.clone();
                 let tx = self.log_tx.clone();
                 db.import_dumps(&missing, &|step| {
-                    shared.lock().unwrap().message = format!("{} ({step})", fr::MSG_REPAIR);
+                    shared.lock().unwrap().message = format!("{} ({step})", tr!(MSG_REPAIR));
                     let _ = tx.send(format!("import : {step}"));
                 })?;
                 notes.push(format!("bases réimportées : {}", missing.join(", ")));
@@ -1035,11 +1117,11 @@ impl Orchestrator {
             if !steps.is_empty() {
                 let info = self.client_info();
                 if !info.is_ok() || info.is_classic() {
-                    return Err(fr::MSG_CLIENT_335_NEEDED_FOR_DATA.into());
+                    return Err(tr!(MSG_CLIENT_335_NEEDED_FOR_DATA).into());
                 }
                 self.shared.lock().unwrap().progress = 0.5;
                 let shared = self.shared.clone();
-                repair::extract(&self.layout, &info.dir, &steps, &self.log_tx, &|step| shared.lock().unwrap().message = format!("{} ({step})", fr::MSG_EXTRACT))?;
+                repair::extract(&self.layout, &info.dir, &steps, &self.log_tx, &|step| shared.lock().unwrap().message = format!("{} ({step})", tr!(MSG_EXTRACT)))?;
                 notes.push("données du client ré-extraites".into());
             }
             Ok(())
@@ -1059,7 +1141,7 @@ impl Orchestrator {
         s.report = Some(report);
         s.report_fresh = true;
         s.state = if services_were_up { State::Ready } else { State::Installed };
-        s.message = fr::MSG_REPAIR_DONE.into();
+        s.message = tr!(MSG_REPAIR_DONE).into();
         s.progress = 0.0;
     }
 
@@ -1076,21 +1158,21 @@ impl Orchestrator {
             return;
         }
         if st == State::Playing {
-            self.log(fr::BK_PLAYING_WARN);
+            self.log(tr!(BK_PLAYING_WARN));
             let saved = self.world.as_mut().map(|w| w.save_all(Duration::from_secs(30))).unwrap_or(false);
             self.log(if saved { "personnages sauvegardés (saveall confirmé)" } else { "saveall : pas de confirmation du serveur" });
         }
         let prev_msg = self.shared.lock().unwrap().message.clone();
-        self.set_message(fr::MSG_BACKUP.into());
+        self.set_message(tr!(MSG_BACKUP).into());
         let r = self.ensure_db().and_then(|db| {
             let shared = self.shared.clone();
-            backup::create(&self.layout, &db, label, &|step| shared.lock().unwrap().message = format!("{} ({step})", fr::MSG_BACKUP))
+            backup::create(&self.layout, &db, label, &|step| shared.lock().unwrap().message = format!("{} ({step})", tr!(MSG_BACKUP)))
         });
         self.release_temp_db();
         match r {
             Ok(info) => {
                 self.log(format!("sauvegarde créée : {} ({} personnages, {} comptes, {})", info.path.display(), info.manifest.characters, info.manifest.accounts, util::human_size(info.size)));
-                self.set_message(format!("{} {}", fr::MSG_BACKUP_DONE, info.manifest.created));
+                self.set_message(format!("{} {}", tr!(MSG_BACKUP_DONE), info.manifest.created));
             }
             Err(e) => {
                 self.log(format!("ERREUR sauvegarde : {e}"));
@@ -1107,17 +1189,17 @@ impl Orchestrator {
             return;
         }
         if st == State::Playing {
-            self.notice(fr::BK_RESTORE_PLAYING.into());
+            self.notice(tr!(BK_RESTORE_PLAYING).into());
             return;
         }
         if st.services_up() {
-            self.set(State::Stopping, fr::MSG_STOPPING, 0.3);
+            self.set(State::Stopping, tr!(MSG_STOPPING), 0.3);
             self.stop_world_only();
         }
-        self.set(State::Repairing, fr::MSG_RESTORE, 0.2);
+        self.set(State::Repairing, tr!(MSG_RESTORE), 0.2);
         let r = self.ensure_db().and_then(|db| {
             let shared = self.shared.clone();
-            backup::restore(&self.layout, &db, path, &|step| shared.lock().unwrap().message = format!("{} ({step})", fr::MSG_RESTORE))
+            backup::restore(&self.layout, &db, path, &|step| shared.lock().unwrap().message = format!("{} ({step})", tr!(MSG_RESTORE)))
         });
         self.release_temp_db();
         self.refresh_backups();
@@ -1125,7 +1207,7 @@ impl Orchestrator {
             Ok(m) => {
                 self.log(format!("restauration terminée depuis {} ({} personnages, {} comptes)", path.display(), m.characters, m.accounts));
                 self.settings = Settings::load(&self.layout.settings_file());
-                self.set(State::Installed, fr::MSG_RESTORE_DONE, 0.0);
+                self.set(State::Installed, tr!(MSG_RESTORE_DONE), 0.0);
             }
             Err(e) => self.fail("restauration", e),
         }
@@ -1140,17 +1222,22 @@ impl Orchestrator {
             return st.services_up();
         }
         if self.shared.lock().unwrap().readonly {
-            self.fail("démarrage", fr::RO_TITLE.into());
+            self.fail("démarrage", tr!(RO_TITLE).into());
             return false;
         }
-        self.set(State::Verifying, fr::MSG_VERIFY, 0.05);
+        // Invité d'une partie multijoueur : les ports locaux 3725/8086 mènent à l'hôte, le serveur local ne peut pas démarrer.
+        if crate::network::guest_active() {
+            self.fail("démarrage", tr!(NET_GUEST_NO_SERVER).into());
+            return false;
+        }
+        self.set(State::Verifying, tr!(MSG_VERIFY), 0.05);
         self.verify(false);
         if self.state() == State::NotInstalled {
             self.fail("vérification", "composants manquants".into());
             return false;
         }
 
-        self.set(State::Initializing, fr::MSG_INIT, 0.15);
+        self.set(State::Initializing, tr!(MSG_INIT), 0.15);
         let creds = match credentials::load_or_create(&self.layout.credentials_file()) {
             Ok(c) => c,
             Err(e) => return self.fail_ret("identifiants", e),
@@ -1166,7 +1253,7 @@ impl Orchestrator {
             }
         }
 
-        self.set(State::StartingDb, fr::MSG_DB, 0.3);
+        self.set(State::StartingDb, tr!(MSG_DB), 0.3);
         let started = match db.start(Duration::from_secs(120)) {
             Ok(s) => s,
             Err(e) => return self.fail_ret("démarrage MySQL", e),
@@ -1176,11 +1263,11 @@ impl Orchestrator {
         self.log(format!("MySQL opérationnelle sur 127.0.0.1:{DB_PORT}{}", if started { "" } else { " (déjà en service, non gérée par ce launcher)" }));
         match db.databases_missing() {
             Ok(missing) if !missing.is_empty() => {
-                self.set(State::StartingDb, fr::MSG_DB_IMPORT, 0.4);
+                self.set(State::StartingDb, tr!(MSG_DB_IMPORT), 0.4);
                 let shared = self.shared.clone();
                 let tx = self.log_tx.clone();
                 if let Err(e) = db.import_dumps(&missing, &|step| {
-                    shared.lock().unwrap().message = format!("{} ({step})", fr::MSG_DB_IMPORT);
+                    shared.lock().unwrap().message = format!("{} ({step})", tr!(MSG_DB_IMPORT));
                     let _ = tx.send(format!("import : {step}"));
                 }) {
                     self.drain_server_logs();
@@ -1210,14 +1297,14 @@ impl Orchestrator {
         if !steps.is_empty() {
             let info = self.client_info();
             if !info.is_ok() {
-                return self.fail_ret("données du client", fr::MSG_CLIENT_NEEDED.into());
+                return self.fail_ret("données du client", tr!(MSG_CLIENT_NEEDED).into());
             }
             if info.is_classic() {
-                return self.fail_ret("données du client", fr::MSG_CLIENT_335_NEEDED_FOR_DATA.into());
+                return self.fail_ret("données du client", tr!(MSG_CLIENT_335_NEEDED_FOR_DATA).into());
             }
-            self.set(State::Initializing, fr::MSG_FIRST_EXTRACT, 0.45);
+            self.set(State::Initializing, tr!(MSG_FIRST_EXTRACT), 0.45);
             let shared = self.shared.clone();
-            if let Err(e) = repair::extract(&self.layout, &info.dir, &steps, &self.log_tx, &|step| shared.lock().unwrap().message = format!("{} ({step})", fr::MSG_FIRST_EXTRACT)) {
+            if let Err(e) = repair::extract(&self.layout, &info.dir, &steps, &self.log_tx, &|step| shared.lock().unwrap().message = format!("{} ({step})", tr!(MSG_FIRST_EXTRACT))) {
                 self.drain_server_logs();
                 return self.fail_ret("extraction", e);
             }
@@ -1225,14 +1312,21 @@ impl Orchestrator {
             self.log("données du client extraites");
         }
 
-        self.set(State::StartingAuth, fr::MSG_AUTH, 0.55);
+        self.set(State::StartingAuth, tr!(MSG_AUTH), 0.55);
         match AuthServer::start(&self.layout, Duration::from_secs(60)) {
             Ok(r) => self.auth = Some(r),
             Err(e) => return self.fail_ret("démarrage authserver", e),
         }
         self.log(format!("authserver opérationnel sur 127.0.0.1:{AUTH_PORT}"));
 
-        self.set(State::StartingWorld, fr::MSG_WORLD, 0.7);
+        // Pont IA (si activé) avant worldserver : le module playerbots s'y adresse dès les premières discussions.
+        match crate::ai_bridge::restart(&self.layout) {
+            Ok(true) => self.log(format!("pont IA opérationnel sur 127.0.0.1:{}", crate::ai_bridge::BRIDGE_PORT)),
+            Ok(false) => {}
+            Err(e) => self.log(format!("pont IA non démarré : {e} — les bots répondront de façon classique")),
+        }
+
+        self.set(State::StartingWorld, tr!(MSG_WORLD), 0.7);
         let mut m = match WorldServer::start(&self.layout, self.log_tx.clone()) {
             Ok(m) => m,
             Err(e) => return self.fail_ret("démarrage worldserver", e),
@@ -1271,7 +1365,17 @@ impl Orchestrator {
         false
     }
 
-    fn play(&mut self) {
+    /// Lance un client : simple, ou avec le préremplissage d'un profil (un seul client par profil) ; `guest` : partie
+    /// multijoueur d'un hôte, sans serveur local (les ports 3725/8086 locaux mènent à l'hôte par le réseau ; HermesProxy,
+    /// pour un client 3.4.3, s'y connecte comme à un serveur local).
+    fn play_with(&mut self, profile: Option<crate::profiles::Profile>, guest: bool) {
+        self.poll_games();
+        if let Some(p) = &profile {
+            if self.games.iter().any(|g| g.profile.as_deref() == Some(p.id.as_str())) {
+                self.notice(tr!(profile_already_running)(&p.name));
+                return;
+            }
+        }
         let info = self.client_info();
         if !info.is_ok() {
             self.fail("client", format!("client non valide dans {} ({})", info.dir.display(), if info.is_classic() { "WotLK Classic 3.4.3 + Arctium attendus" } else { "3.3.5.12340 attendu" }));
@@ -1279,12 +1383,12 @@ impl Orchestrator {
         }
         if info.is_classic() {
             if !HermesProxy::is_installed(&self.layout) {
-                self.fail("HermesProxy", fr::MSG_HERMES_NEEDED.into());
+                self.fail("HermesProxy", tr!(MSG_HERMES_NEEDED).into());
                 return;
             }
             let up = self.hermes.as_mut().map(|h| h.is_running()).unwrap_or(false);
             if !up {
-                self.set_message(fr::MSG_PROXY.into());
+                self.set_message(tr!(MSG_PROXY).into());
                 match HermesProxy::start(&self.layout, &self.settings.hermes_args, Duration::from_secs(30)) {
                     Ok(h) => {
                         self.hermes = Some(h);
@@ -1302,18 +1406,64 @@ impl Orchestrator {
             self.fail("configuration du client", e);
             return;
         }
-        match client::launch(&info) {
-            Ok(child) => {
-                self.log(if info.is_classic() { "jeu lancé via Arctium WoW Launcher (HermesProxy)" } else { "jeu lancé" });
-                self.game = Some(child);
-                self.set(State::Playing, fr::MSG_PLAYING, 1.0);
+        let prefill = match &profile {
+            Some(p) => {
+                let password = match p.password_plain() {
+                    Ok(pw) => pw,
+                    Err(e) => {
+                        self.notice(format!("{} : {e}", p.name));
+                        None
+                    }
+                };
+                // Personnage préféré : son rang dans la liste du serveur local (inconnu chez un invité).
+                let character_index = if guest || p.character.is_empty() { None } else { self.character_index(&p.account, &p.character) };
+                Some(client::Prefill { account: p.account.clone(), password, character: p.character.clone(), character_index, extra_args: p.args() })
+            }
+            None => None,
+        };
+        match client::launch_with(&info, prefill.as_ref()) {
+            Ok((child, mode)) => {
+                let label = profile.as_ref().map(|p| p.name.clone()).unwrap_or_else(|| info.exe.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
+                // Jamais de mot de passe dans le journal : seulement la façon dont la connexion a été préremplie.
+                let how = match &mode {
+                    client::PrefillMode::None => String::new(),
+                    client::PrefillMode::Config { password_typed, character } => format!(
+                        ", profil « {label} » : compte prérempli (Config.wtf){}{}",
+                        if *character { ", personnage présélectionné" } else { "" },
+                        if *password_typed { ", mot de passe saisi dans la fenêtre du client" } else { "" }
+                    ),
+                };
+                self.log(format!(
+                    "jeu lancé : {}{}{how}",
+                    if info.is_classic() { "Arctium WoW Launcher (HermesProxy)" } else { "client 3.3.5a" },
+                    if guest { ", partie multijoueur de l'hôte" } else { "" }
+                ));
+                self.games.push(GameProc { profile: profile.map(|p| p.id), label, child, classic: info.is_classic() });
+                self.publish_games();
+                if !guest {
+                    self.set(State::Playing, tr!(MSG_PLAYING), 1.0);
+                }
             }
             Err(e) => self.fail("lancement du jeu", e),
         }
     }
 
+    /// Rang d'un personnage du compte dans la liste envoyée au client (même ordre que CHAR_SEL_ENUM d'AzerothCore :
+    /// `ORDER BY COALESCE(order, guid)`), pour la CVar `lastCharacterIndex`.
+    fn character_index(&self, account: &str, character: &str) -> Option<u32> {
+        let db = self.db.as_ref()?;
+        let mut c = db.root_conn().ok()?;
+        use mysql::prelude::Queryable;
+        let acc = account.to_ascii_uppercase().replace('\'', "");
+        let names: Vec<String> = c
+            .query(format!("SELECT ch.name FROM acore_characters.characters ch JOIN acore_auth.account a ON a.id=ch.account WHERE UPPER(a.username)='{acc}' AND ch.deleteInfos_Name IS NULL ORDER BY COALESCE(ch.`order`, ch.guid)"))
+            .ok()?;
+        names.iter().position(|n| n.eq_ignore_ascii_case(character)).map(|i| i as u32)
+    }
+
     /// Arrête worldserver, authserver et HermesProxy, conserve MySQL (restauration, etc.).
     fn stop_world_only(&mut self) {
+        crate::ai_bridge::stop();
         if let Some(mut m) = self.world.take() {
             self.log("arrêt du serveur de jeu : sauvegarde de tous les personnages (saveall), puis arrêt programmé");
             let clean = m.stop(Duration::from_secs(300));
@@ -1355,29 +1505,31 @@ impl Orchestrator {
         if self.state() == State::Stopping {
             return;
         }
-        self.set(State::Stopping, fr::MSG_STOPPING, 0.5);
-        if let Some(g) = self.game.as_mut() {
-            if matches!(g.try_wait(), Ok(None)) {
-                self.log("le jeu est encore ouvert : les services s'arrêtent, le client sera déconnecté");
-            }
+        self.set(State::Stopping, tr!(MSG_STOPPING), 0.5);
+        self.poll_games();
+        if !self.games.is_empty() && !crate::network::guest_active() {
+            self.log("le jeu est encore ouvert : les services s'arrêtent, le client sera déconnecté");
         }
-        self.game = None;
+        if !crate::network::guest_active() {
+            self.games.clear();
+            self.publish_games();
+        }
         self.stop_services_quiet();
-        self.set(State::Installed, fr::MSG_STOPPED, 0.0);
+        self.set(State::Installed, tr!(MSG_STOPPED), 0.0);
         self.verify(false);
     }
 
     // ------------------------------------------------------------------ console, comptes, outils
 
     fn console(&mut self, command: &str) {
-        self.log(format!("console> {command}"));
+        self.log(format!("console> {}", masked_console(command)));
         match self.world.as_mut() {
             Some(m) => {
                 if let Err(e) = m.send(command) {
                     self.log(format!("console : {e}"));
                 }
             }
-            None => self.log(fr::ACC_NEED_SERVER),
+            None => self.log(tr!(ACC_NEED_SERVER)),
         }
     }
 
@@ -1410,18 +1562,18 @@ impl Orchestrator {
     fn open_keira(&mut self) {
         let exe = self.layout.keira_exe();
         if !exe.is_file() {
-            self.notice(fr::DB_KEIRA_MISSING.into());
+            self.notice(tr!(DB_KEIRA_MISSING).into());
             return;
         }
         let Some(db) = self.db.as_ref() else {
-            self.notice(fr::DB_NEED_DB.into());
+            self.notice(tr!(DB_NEED_DB).into());
             return;
         };
         let _ = db;
         match std::process::Command::new(&exe).current_dir(exe.parent().unwrap()).spawn() {
             Ok(_) => {
                 self.log("Keira3 ouvert");
-                self.notice(fr::DB_KEIRA_OPENED.into());
+                self.notice(tr!(DB_KEIRA_OPENED).into());
             }
             Err(e) => self.notice(format!("Keira3 : {e}")),
         }
@@ -1430,11 +1582,11 @@ impl Orchestrator {
     fn open_heidi(&mut self) {
         let exe = self.layout.heidisql_exe();
         if !exe.is_file() {
-            self.notice(fr::DB_HEIDI_MISSING.into());
+            self.notice(tr!(DB_HEIDI_MISSING).into());
             return;
         }
         let Some(db) = self.db.as_ref() else {
-            self.notice(fr::DB_NEED_DB.into());
+            self.notice(tr!(DB_NEED_DB).into());
             return;
         };
         let c = db.creds();
@@ -1453,6 +1605,30 @@ impl Orchestrator {
             Ok(_) => self.log("HeidiSQL ouvert"),
             Err(e) => self.log(format!("HeidiSQL : {e}")),
         }
+    }
+}
+
+/// Commande console telle qu'elle peut être journalisée : jamais de mot de passe (« account create <nom> <mdp> »,
+/// « account set password <nom> <mdp> <mdp> »).
+fn masked_console(command: &str) -> String {
+    let words: Vec<&str> = command.split_whitespace().collect();
+    let lower: Vec<String> = words.iter().map(|w| w.to_ascii_lowercase()).collect();
+    let keep = match lower.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
+        ["account", "create", ..] => 3,
+        ["account", "set", "password", ..] => 4,
+        _ => return command.to_string(),
+    };
+    words.iter().enumerate().map(|(i, w)| if i < keep { (*w).to_string() } else { "<masqué>".to_string() }).collect::<Vec<_>>().join(" ")
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn console_sans_mot_de_passe() {
+        assert_eq!(super::masked_console("account create JOUEUR Secret42"), "account create JOUEUR <masqué>");
+        assert_eq!(super::masked_console("account set password JOUEUR a b"), "account set password JOUEUR <masqué> <masqué>");
+        assert_eq!(super::masked_console("account set gmlevel JOUEUR 3 -1"), "account set gmlevel JOUEUR 3 -1");
+        assert_eq!(super::masked_console("server info"), "server info");
     }
 }
 

@@ -81,9 +81,14 @@ Le joueur fournit son propre client 3.3.5a ; le serveur en extrait les données 
 
 **Jouer**
 - Un bouton **JOUER** : base de données → authentification → monde → configuration du client (`realmlist.wtf`, `Config.wtf`, fenêtré, résolution bornée à l'écran) → lancement du jeu.
-- **Bots joueurs** (mod-playerbots) : 40 bots aléatoires par défaut (réglable de 0 à 500), créés et connectés par le serveur ; compagnons à inviter avec `.playerbots bot add`.
+- **Bots joueurs** (mod-playerbots) : 40 bots aléatoires par défaut (réglable de 0 à 1 000), créés et connectés par le serveur ; compagnons à inviter avec `.playerbots bot add`.
 - **Modules du royaume Sylvania**, activables un par un depuis le launcher : AutoBalance et Solocraft (instances adaptées au solo), Mythique +, modes défi, transmogrification, services de personnage, arène 1 contre 1, et d'autres.
 - **Cartes de déplacement (mmaps)** générées en arrière-plan, indispensables aux déplacements des bots.
+- **Profils de lancement** (1.0) : un bouton par profil, compte et personnage préférés préremplis, mot de passe chiffré (DPAPI).
+- **Plusieurs personnages d'un même compte** en même temps et **pas de déconnexion pour inactivité** (1.0, correctif du cœur `Build/azerothcore-patches/homecraft.patch`).
+- **IA des bots** (1.0, facultative) : réponses par modèle de langage (LM Studio, Ollama, OpenAI, Anthropic, Mistral, OpenRouter, compatible OpenAI) via un pont local, interface ajoutée à mod-playerbots (`playerbots-llm.patch`).
+- **Multijoueur intégré** (1.0) : partie privée entre amis, liaison chiffrée (Noise) dans le launcher, invitations révocables, UPnP et perçage de NAT, aucun programme externe.
+- Interface en **français ou en anglais**.
 
 **Régler**
 - Onglet **PlayerBots** : nombre de bots, niveaux, cartes, quêtes, Recherche de donjon, champs de bataille, guildes, performance.
@@ -105,7 +110,12 @@ Le joueur fournit son propre client 3.3.5a ; le serveur en extrait les données 
 - launcher : démarrage et arrêt propres des trois services, sauvegarde, vérification, réparation, restauration, diagnostic, onglet Modules (tests `Tests/`, tous verts) ;
 - bouton JOUER avec un client 3.3.5a jusqu'à l'écran de connexion.
 
-En cours : client **WotLK Classic 3.4.3** via HermesProxy et Arctium, package portable, manuel d'utilisation.
+Version **1.0** en validation : fonction par fonction, ce qui est compilé, testé et prouvé est dans
+[`docs/IMPLEMENTATION_VALIDATION.md`](docs/IMPLEMENTATION_VALIDATION.md). Ports propres à l'édition depuis la 1.0 : MySQL 3316,
+authentification 3725, monde 8086 (les éditions Vanilla et BC peuvent tourner en même temps). Manuel :
+[`Documentation/Manuel-Utilisateur.md`](Documentation/Manuel-Utilisateur.md).
+
+En cours : client **WotLK Classic 3.4.3** via HermesProxy et Arctium (HermesProxy à figer), package portable.
 
 ## Prérequis
 
@@ -190,6 +200,10 @@ Build/    compilation du cœur, patchs Playerbot, manifeste des composants
 | [05 — Launcher Rust](Documentation/05-Launcher-Rust.md) | changements par module, onglet Modules |
 | [06 — Tests du launcher](Documentation/06-Tests-Launcher.md) | premier lancement réel, fiabilité, bouton JOUER |
 | [07 — Keira3](Documentation/07-Keira3.md) | choix de la version compatible, connexion à la base |
+| [08 — Portage 1.0](Documentation/08-Portage-1.0-Etat.md) | conception des fonctions 1.0 sur AzerothCore (sessions, AFK, interface LLM du module) |
+| [Manuel d'utilisation](Documentation/Manuel-Utilisateur.md) | tout le launcher, avec schémas |
+| [Commandes MJ](Documentation/Commandes-GM.md) | 699 commandes d'AzerothCore, niveau et aide |
+| [Validation 1.0](docs/IMPLEMENTATION_VALIDATION.md) | statut de chaque fonction, commandes et preuves |
 
 ## Licence et mentions légales
 

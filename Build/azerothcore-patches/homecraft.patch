@@ -1,0 +1,261 @@
+diff --git a/src/server/game/Handlers/CharacterHandler.cpp b/src/server/game/Handlers/CharacterHandler.cpp
+index c11f621b5..54fdd7032 100644
+--- a/src/server/game/Handlers/CharacterHandler.cpp
++++ b/src/server/game/Handlers/CharacterHandler.cpp
+@@ -696,8 +696,23 @@ void WorldSession::HandlePlayerLoginOpcode(WorldPacket& recvData)
+         }
+     }
+ 
++    // HomeCraft : several sessions per account (HomeCraft.AllowMultipleSessionsPerAccount). The offline session to
++    // resume is the one of THIS character (never the one of another client of the account); a character already in
++    // the game in another client, or another client of the account still loading, is refused.
++    bool const multiSession = sWorld->getBoolConfig(CONFIG_HOMECRAFT_MULTI_SESSION);
++    WorldSession* offline = multiSession ? sWorldSessionMgr->FindOfflineSessionForCharacterGUID(playerGuid.GetCounter()) : sWorldSessionMgr->FindOfflineSession(GetAccountId());
++    if (multiSession && !offline)
++    {
++        if (ObjectAccessor::FindConnectedPlayer(playerGuid) || sWorldSessionMgr->IsAccountLoadingCharacter(GetAccountId(), this))
++        {
++            LOG_INFO("network", "HomeCraft: account {} cannot log in character {}: already in game in another client, or another client is loading", GetAccountId(), playerGuid.ToString());
++            SendCharLoginFailed(LoginFailureReason::DuplicateCharacter);
++            return;
++        }
++    }
++
+     // pussywizard:
+-    if (WorldSession* sess = sWorldSessionMgr->FindOfflineSession(GetAccountId()))
++    if (WorldSession* sess = offline)
+     {
+         Player* p = sess->GetPlayer();
+         if (!p || sess->IsKicked())
+diff --git a/src/server/game/Handlers/MiscHandler.cpp b/src/server/game/Handlers/MiscHandler.cpp
+index e5ae429c0..1ff6800d9 100644
+--- a/src/server/game/Handlers/MiscHandler.cpp
++++ b/src/server/game/Handlers/MiscHandler.cpp
+@@ -435,8 +435,14 @@ void WorldSession::HandleLogoutRequestOpcode(WorldPackets::Character::LogoutRequ
+     bool preventAfkSanctuaryLogout = sWorld->getIntConfig(CONFIG_AFK_PREVENT_LOGOUT) == 1
+                                      && GetPlayer()->isAFK() && sAreaTableStore.LookupEntry(GetPlayer()->GetAreaId())->IsSanctuary();
+ 
+-    bool preventAfkLogout = sWorld->getIntConfig(CONFIG_AFK_PREVENT_LOGOUT) == 2
+-                            && GetPlayer()->isAFK();
++    // HomeCraft.DisableAfkKick : the 3.3.5a client asks to log out by itself after a long absence; the request is
++    // refused while the character is flagged away (like PreventAFKLogout = 2). A really lost connection is still
++    // handled by the socket timeouts, unchanged.
++    bool homecraftAfk = sWorld->getBoolConfig(CONFIG_HOMECRAFT_DISABLE_AFK_KICK) && GetPlayer()->isAFK();
++    bool preventAfkLogout = (sWorld->getIntConfig(CONFIG_AFK_PREVENT_LOGOUT) == 2
++                            && GetPlayer()->isAFK()) || homecraftAfk;
++    if (homecraftAfk)
++        ChatHandler(this).SendSysMessage("HomeCraft : d\xC3\xA9" "connexion refus\xC3\xA9" "e tant que votre personnage est absent (AFK). Quittez le mode absent (/afk) pour vous d\xC3\xA9" "connecter.");
+ 
+     /// @todo: Possibly add RBAC permission to log out in combat
+     bool canLogoutInCombat = GetPlayer()->HasPlayerFlag(PLAYER_FLAGS_RESTING);
+diff --git a/src/server/game/Server/WorldSessionMgr.cpp b/src/server/game/Server/WorldSessionMgr.cpp
+index 91256db9b..9b50f9930 100644
+--- a/src/server/game/Server/WorldSessionMgr.cpp
++++ b/src/server/game/Server/WorldSessionMgr.cpp
+@@ -58,14 +58,20 @@ WorldSessionMgr::~WorldSessionMgr()
+ }
+ 
+ /// Find a session by its id
++/// HomeCraft : with several sessions on the account (HomeCraft.AllowMultipleSessionsPerAccount), the session whose
++/// character is in the world is preferred; with one session per account the behaviour is unchanged.
+ WorldSession* WorldSessionMgr::FindSession(uint32 id) const
+ {
+-    SessionMap::const_iterator itr = _sessions.find(id);
+-
+-    if (itr != _sessions.end())
+-        return itr->second;                                 // also can return nullptr for kicked session
+-    else
+-        return nullptr;
++    auto range = _sessions.equal_range(id);
++    WorldSession* found = nullptr;
++    for (auto itr = range.first; itr != range.second; ++itr)
++    {
++        if (!found)
++            found = itr->second;                            // also can return nullptr for kicked session
++        if (itr->second && itr->second->GetPlayer() && itr->second->GetPlayer()->IsInWorld())
++            return itr->second;
++    }
++    return found;
+ }
+ 
+ WorldSession* WorldSessionMgr::FindOfflineSession(uint32 id) const
+@@ -77,6 +83,15 @@ WorldSession* WorldSessionMgr::FindOfflineSession(uint32 id) const
+         return nullptr;
+ }
+ 
++bool WorldSessionMgr::IsAccountLoadingCharacter(uint32 accountId, WorldSession const* except) const
++{
++    auto range = _sessions.equal_range(accountId);
++    for (auto itr = range.first; itr != range.second; ++itr)
++        if (itr->second && itr->second != except && itr->second->PlayerLoading())
++            return true;
++    return false;
++}
++
+ WorldSession* WorldSessionMgr::FindOfflineSessionForCharacterGUID(ObjectGuid::LowType guidLow) const
+ {
+     if (_offlineSessions.empty())
+@@ -121,15 +136,17 @@ void WorldSessionMgr::UpdateSessions(uint32 const diff)
+                 _disconnects[pSession->GetAccountId()] = GameTime::GetGameTime().count();
+             _sessions.erase(itr);
+             // there should be no offline session if current one is logged onto a character
++            // HomeCraft : with several sessions per account, the offline sessions of the other clients (other
++            // characters) are kept: each one is resumed or expires on its own.
+             SessionMap::iterator iter;
+-            if ((iter = _offlineSessions.find(pSession->GetAccountId())) != _offlineSessions.end())
++            if (!sWorld->getBoolConfig(CONFIG_HOMECRAFT_MULTI_SESSION) && (iter = _offlineSessions.find(pSession->GetAccountId())) != _offlineSessions.end())
+             {
+                 WorldSession* tmp = iter->second;
+                 _offlineSessions.erase(iter);
+                 delete tmp;
+             }
+             pSession->SetOfflineTime(GameTime::GetGameTime().count());
+-            _offlineSessions[pSession->GetAccountId()] = pSession;
++            _offlineSessions.emplace(pSession->GetAccountId(), pSession);
+             continue;
+         }
+ 
+@@ -166,15 +183,15 @@ void WorldSessionMgr::UpdateSessions(uint32 const diff)
+ bool WorldSessionMgr::KickSession(uint32 id)
+ {
+     ///- Find the session, kick the user, but we can't delete session at this moment to prevent iterator invalidation
+-    SessionMap::const_iterator itr = _sessions.find(id);
+-
+-    if (itr != _sessions.end() && itr->second)
+-    {
+-        if (itr->second->PlayerLoading())
++    /// HomeCraft : every session of the account (several with HomeCraft.AllowMultipleSessionsPerAccount)
++    auto range = _sessions.equal_range(id);
++    for (auto itr = range.first; itr != range.second; ++itr)
++        if (itr->second && itr->second->PlayerLoading())
+             return false;
+ 
+-        itr->second->KickPlayer("KickSession", false);
+-    }
++    for (auto itr = range.first; itr != range.second; ++itr)
++        if (itr->second)
++            itr->second->KickPlayer("KickSession", false);
+ 
+     return true;
+ }
+@@ -283,6 +300,48 @@ void WorldSessionMgr::AddSession_(WorldSession* session)
+ {
+     ASSERT(session);
+ 
++    // HomeCraft : several sessions per account (several clients, one character each, multiboxing). The session of
++    // another client is neither replaced nor kicked; beyond HomeCraft.MaxSessionsPerAccount the new one is refused.
++    if (sWorld->getBoolConfig(CONFIG_HOMECRAFT_MULTI_SESSION))
++    {
++        uint32 count = 0;
++        auto range = _sessions.equal_range(session->GetAccountId());
++        for (auto itr = range.first; itr != range.second; ++itr, ++count)
++        {
++            if (itr->second == session)
++            {
++                LOG_ERROR("server.worldserver", "WorldSessionMgr::AddSession_: session already added (account {})", session->GetAccountId());
++                return;
++            }
++        }
++        uint32 const maxSessions = sWorld->getIntConfig(CONFIG_HOMECRAFT_MAX_SESSIONS_PER_ACCOUNT);
++        if (count >= maxSessions)
++        {
++            LOG_INFO("server.worldserver", "HomeCraft: account {} already has {} session(s) (HomeCraft.MaxSessionsPerAccount = {}): new session refused, the others are kept",
++                session->GetAccountId(), count, maxSessions);
++            session->SendAuthResponse(AUTH_ALREADY_ONLINE, true);
++            session->KickPlayer("HomeCraft.MaxSessionsPerAccount");
++            delete session; // session not added yet in session list, so not listed in queue
++            return;
++        }
++
++        _sessions.emplace(session->GetAccountId(), session);
++
++        uint32 Sessions = GetActiveAndQueuedSessionCount();
++        uint32 pLimit = GetPlayerAmountLimit();
++        --Sessions; // don't count this session when checking player limit
++        if (pLimit > 0 && Sessions >= pLimit && AccountMgr::IsPlayerAccount(session->GetSecurity()) && !session->CanSkipQueue() && !HasRecentlyDisconnected(session))
++        {
++            AddQueuedPlayer(session);
++            UpdateMaxSessionCounters();
++            return;
++        }
++
++        session->InitializeSession();
++        UpdateMaxSessionCounters();
++        return;
++    }
++
+     // kick existing session with same account (if any)
+     // if character on old session is being loaded, then return
+     if (!KickSession(session->GetAccountId()))
+@@ -312,15 +371,16 @@ void WorldSessionMgr::AddSession_(WorldSession* session)
+                 delete tmp;
+             }
+             oldSession->SetOfflineTime(GameTime::GetGameTime().count());
+-            _offlineSessions[oldSession->GetAccountId()] = oldSession;
++            _offlineSessions.emplace(oldSession->GetAccountId(), oldSession);
+         }
+         else
+         {
+             delete oldSession;
+         }
++        _sessions.erase(old); // HomeCraft : SessionMap is a multimap, the replaced entry is removed explicitly
+     }
+ 
+-    _sessions[session->GetAccountId()] = session;
++    _sessions.emplace(session->GetAccountId(), session);
+ 
+     uint32 Sessions = GetActiveAndQueuedSessionCount();
+     uint32 pLimit = GetPlayerAmountLimit();
+diff --git a/src/server/game/Server/WorldSessionMgr.h b/src/server/game/Server/WorldSessionMgr.h
+index af85ed7a0..131033232 100644
+--- a/src/server/game/Server/WorldSessionMgr.h
++++ b/src/server/game/Server/WorldSessionMgr.h
+@@ -40,6 +40,8 @@ public:
+     WorldSession* FindSession(uint32 id) const;
+     WorldSession* FindOfflineSession(uint32 id) const;
+     WorldSession* FindOfflineSessionForCharacterGUID(ObjectGuid::LowType guidLow) const;
++    // HomeCraft : une autre session du compte est-elle en train de charger un personnage ? (sessions multiples)
++    bool IsAccountLoadingCharacter(uint32 accountId, WorldSession const* except) const;
+ 
+     void UpdateSessions(uint32 const diff);
+ 
+@@ -53,7 +55,8 @@ public:
+     int32 GetQueuePos(WorldSession* session);
+     bool HasRecentlyDisconnected(WorldSession* session);
+ 
+-    typedef std::unordered_map<uint32, WorldSession*> SessionMap;
++    // HomeCraft : multimap, un compte peut avoir plusieurs sessions (HomeCraft.AllowMultipleSessionsPerAccount).
++    typedef std::unordered_multimap<uint32, WorldSession*> SessionMap;
+     SessionMap const& GetAllSessions() const { return _sessions; }
+ 
+     /// Get the number of current active sessions
+diff --git a/src/server/game/World/WorldConfig.cpp b/src/server/game/World/WorldConfig.cpp
+index 131f734ad..36b56c494 100644
+--- a/src/server/game/World/WorldConfig.cpp
++++ b/src/server/game/World/WorldConfig.cpp
+@@ -615,6 +615,11 @@ void WorldConfig::BuildConfigCache()
+     // Prevent players AFK from being logged out
+     SetConfigValue<uint32>(CONFIG_AFK_PREVENT_LOGOUT, "PreventAFKLogout", 0);
+ 
++    // HomeCraft (desactives par defaut : le launcher HomeCraft les active pour le jeu local)
++    SetConfigValue<bool>(CONFIG_HOMECRAFT_DISABLE_AFK_KICK, "HomeCraft.DisableAfkKick", false);
++    SetConfigValue<bool>(CONFIG_HOMECRAFT_MULTI_SESSION, "HomeCraft.AllowMultipleSessionsPerAccount", false, ConfigValueCache::Reloadable::No);
++    SetConfigValue<uint32>(CONFIG_HOMECRAFT_MAX_SESSIONS_PER_ACCOUNT, "HomeCraft.MaxSessionsPerAccount", 4, ConfigValueCache::Reloadable::Yes, [](uint32 const& value) { return value >= 1 && value <= 10; }, ">= 1 && <= 10");
++
+     // Preload all grids of all non-instanced maps
+     SetConfigValue<bool>(CONFIG_PRELOAD_ALL_NON_INSTANCED_MAP_GRIDS, "PreloadAllNonInstancedMapGrids", false);
+ 
+diff --git a/src/server/game/World/WorldConfig.h b/src/server/game/World/WorldConfig.h
+index 9626be8bf..6633fa5cb 100644
+--- a/src/server/game/World/WorldConfig.h
++++ b/src/server/game/World/WorldConfig.h
+@@ -493,6 +493,9 @@ enum ServerConfigs
+     CONFIG_NEW_CHAR_STRING,
+     CONFIG_VALIDATE_SKILL_LEARNED_BY_SPELLS,
+     CONFIG_ACHIEVEMENT_REALM_FIRST_KILL_WINDOW,
++    CONFIG_HOMECRAFT_DISABLE_AFK_KICK,            // HomeCraft : pas de deconnexion pour inactivite (AFK)
++    CONFIG_HOMECRAFT_MULTI_SESSION,               // HomeCraft : plusieurs sessions (personnages) en meme temps sur un compte
++    CONFIG_HOMECRAFT_MAX_SESSIONS_PER_ACCOUNT,    // HomeCraft : maximum de sessions simultanees par compte (multiboxing)
+ 
+     MAX_NUM_SERVER_CONFIGS
+ };

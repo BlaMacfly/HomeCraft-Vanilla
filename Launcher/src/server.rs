@@ -99,14 +99,19 @@ pub fn generate_configs(layout: &Layout, db: &MySql, settings: &Settings) -> Res
     // Obligatoire : Warden rejette le client 3.4.3 et HermesProxy ne relaie pas ses paquets.
     set_conf_value(&mut w, "Warden.Enabled", "0")?;
     set_conf_value(&mut w, "FlashAtStart", "0")?;
-    for opt in crate::conf_catalog::options_for(crate::conf_catalog::ConfFile::World) {
-        let v = crate::conf_catalog::value(&settings.conf, opt);
-        set_conf_value(&mut w, opt.key, &crate::conf_catalog::conf_value(opt, v))?;
-    }
-    let extra = vec![
+    let mut extra = vec![
         ("PlayerbotsDatabaseInfo".to_string(), db_info(creds, DB_PLAYERBOTS)),
         ("Playerbots.Updates.EnableDatabases".to_string(), if updates_mask & 8 != 0 { "1".to_string() } else { "0".to_string() }),
     ];
+    for opt in crate::conf_catalog::options_for(crate::conf_catalog::ConfFile::World) {
+        let v = crate::conf_catalog::value(&settings.conf, opt);
+        // Options ajoutées par Build/azerothcore-patches/homecraft.patch (absentes du modèle) : en fin de fichier.
+        if opt.key.starts_with("HomeCraft.") {
+            extra.push((opt.key.to_string(), crate::conf_catalog::conf_value(opt, v)));
+        } else {
+            set_conf_value(&mut w, opt.key, &crate::conf_catalog::conf_value(opt, v))?;
+        }
+    }
     write_conf(&cfg.join("worldserver.conf"), &w, &extra)?;
 
     // Modules : chaque modèle copié en .conf, avec surcharges pour playerbots et l'AHBot.
@@ -132,7 +137,19 @@ pub fn generate_configs(layout: &Layout, db: &MySql, settings: &Settings) -> Res
             None => from_dist,
         };
         apply_module_overrides(&name, &mut lines, creds, settings)?;
-        write_conf(&conf_path, &lines, &[])?;
+        // Pont IA (clés lues par Build/azerothcore-patches/playerbots-llm.patch, hors modèle : retirées puis réécrites
+        // en fin de fichier à chaque génération).
+        let extra: Vec<(String, String)> = if name == "playerbots.conf" {
+            let ai = crate::ai_bridge::conf_values(layout);
+            lines.retain(|l| !ai.iter().any(|(k, _)| l.trim_start().strip_prefix(k).map(|r| r.trim_start().starts_with('=')).unwrap_or(false)));
+            while lines.last().map(|l| l.trim().is_empty() || l.starts_with("# --- HomeCraft")).unwrap_or(false) {
+                lines.pop();
+            }
+            ai.into_iter().map(|(k, v)| (k.to_string(), v)).collect()
+        } else {
+            Vec::new()
+        };
+        write_conf(&conf_path, &lines, &extra)?;
     }
     Ok(())
 }
@@ -206,6 +223,15 @@ pub fn ensure_realm(db: &MySql, realm_name: &str) -> Result<(), String> {
          ON DUPLICATE KEY UPDATE name='{rn}', address='127.0.0.1', localAddress='127.0.0.1', localSubnetMask='255.255.255.0', port={WORLD_PORT}, gamebuild={CLIENT_BUILD}"
     ))
     .map_err(|e| e.to_string())?;
+    // Builds acceptés par authserver (RealmList::LoadBuildInfo) : le dump d'authentification du royaume est livré en
+    // schéma seul, table build_info vide, et authserver refusait alors tout client 3.3.5a (WOW_FAIL_VERSION_INVALID,
+    // code 9 au défi ; constaté le 2026-11-01 avec Tests\wowclient). Ligne identique à data/sql/base/db_auth/build_info.sql
+    // d'AzerothCore ; INSERT IGNORE : une ligne existante n'est jamais modifiée.
+    c.query_drop(format!(
+        "INSERT IGNORE INTO {DB_AUTH}.build_info (build, majorVersion, minorVersion, bugfixVersion, hotfixVersion, winAuthSeed, win64AuthSeed, mac64AuthSeed, winChecksumSeed, macChecksumSeed) \
+         VALUES ({CLIENT_BUILD}, 3, 3, 5, 'a', NULL, NULL, NULL, 'CDCBBD5188315E6B4D19449D492DBCFAF156A347', 'B706D13FF2F4018839729461E3F8A0E2B5FDC034')"
+    ))
+    .map_err(|e| format!("build_info : {e}"))?;
     Ok(())
 }
 
@@ -445,8 +471,13 @@ impl HermesProxy {
         let out = std::fs::File::create(logs.join("hermesproxy.log")).map_err(|e| e.to_string())?;
         let err = out.try_clone().map_err(|e| e.to_string())?;
         let mut cmd = Command::new(&exe);
-        // Serveur 3.3.5a local : hôte et port d'authentification, build serveur WotLK.
-        cmd.args(["--set", "ServerAddress=127.0.0.1"]).args(["--set", &format!("ServerPort={AUTH_PORT}")]).args(["--set", "ServerBuild=12340"]);
+        // Serveur 3.3.5a local : hôte et port d'authentification, build serveur WotLK. Le port d'instance par défaut de
+        // HermesProxy (8086) est celui de worldserver : déplacé. Chez un invité multijoueur, 127.0.0.1:3725/8086 sont les
+        // redirections du launcher vers l'hôte : HermesProxy les joint exactement comme un serveur local.
+        cmd.args(["--set", "ServerAddress=127.0.0.1"])
+            .args(["--set", &format!("ServerPort={AUTH_PORT}")])
+            .args(["--set", "ServerBuild=12340"])
+            .args(["--set", &format!("InstancePort={}", crate::paths::HERMES_INSTANCE_PORT)]);
         for a in extra_args.split_whitespace() {
             cmd.arg(a);
         }

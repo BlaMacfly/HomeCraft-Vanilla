@@ -22,6 +22,20 @@ Projet distinct des serveurs Sylvania en production (voir `../CLAUDE.md`). Répo
    `Tools/Keira3` (le binaire officiel 3.10.5 et master attendent `creature.id`, incompatibles avec le fork) ; bouton
    dans l'onglet Base de données ; AGPL : exécutable livré inchangé, jamais de code Keira3 dans le launcher.
 7. `../HomeCraft/CLAUDE.md` et `../HomeCraft/Documentation/` — le modèle : mêmes règles, même disposition, même launcher.
+8. **Version 1.0** (portage des fonctions de Vanilla 1.0, cahier `../HomeCraft/Documentation/12-Portage-Fonctions-1.0.md`) :
+   `docs/IMPLEMENTATION_VALIDATION.md` (statut de chaque fonction, commande et preuve, `docs/preuves/`) et
+   `Documentation/08-Portage-1.0-Etat.md`. Correctifs du cœur : `Build/azerothcore-patches/homecraft.patch` (multisession,
+   `HomeCraft.*`) et `playerbots-llm.patch` (interface LLM ajoutée à mod-playerbots), écrits dans le worktree git du clone
+   `Build/src/sylvaniacore-wotlk-1.0` (branche `homecraft-1.0`) ; les produire avec `git diff --output=`. Manuel :
+   `Documentation/Manuel-Utilisateur.md` ; commandes MJ : `Documentation/Commandes-GM.md` (`Build/doc-tools/New-GmCommandList.ps1`).
+
+## Tests 1.0 (copie isolée)
+`Tests/New-TestCopy.ps1 -Source <installation>` crée `%USERPROFILE%\HomeCraftTests\wotlk` (binaires et base copiés, données
+en jonctions, jamais le client ni `UserData` de l'utilisateur) ; tous les tests qui démarrent des services s'y exécutent :
+`Test-Launcher`, `Test-Phase5`, `Test-Multisession [-UnpatchedControl] [-Afk]`, `Test-Network [-QuicOnly]` (invité :
+`wotlk-invite`), `Test-AI` (LM Studio local), `Test-Profiles -ClientSource <client>` (miroir du client en liens physiques).
+Client de test du protocole 3.3.5a : `Tests/wowclient` (`cargo build --release --offline`). `Assert-ServicesStopped` refuse
+de démarrer si **un launcher HomeCraft quelconque** tourne (d'autres sessions testent Vanilla et BC dans `HomeCraftTests`).
 
 ## Décisions utilisateur (2026-10-15)
 - Cœur : repack du royaume Kingdom of Sylvania (fork AzerothCore master). **Playerbots obligatoires**
@@ -65,8 +79,12 @@ vérifier l'absence de secret (mots de passe, clés, adresses du VPS de producti
   jonction `C:\hcw` → racine du projet (`Tools/Run-World.ps1`).
 - Base : **MySQL 8.4.9 portable** (`Server/Database/mysql`, datadir `UserData/Database`) — AzerothCore rejette MariaDB.
   Scripts : `Start-Database`, `Stop-Database`, `Init-Database` (dumps dans `Server/Database/sql`), `Import-ModuleSql`.
-- Ports : MySQL **3306** (depuis le 2026-10-17, root / root : valeurs pré-remplies par Keira3 ; avant 3315), authserver 3724,
-  worldserver 8085, tous sur 127.0.0.1 uniquement. HeidiSQL (`Tools/HeidiSQL`) et Keira3 (`Tools/Keira3`) se connectent en root.
+- Ports (depuis la 1.0, 2026-11-01) : MySQL **3316** (root / root ; un MariaDB du système occupe 3306 ; Keira3 propose 3306,
+  y saisir 3316), authserver **3725**, worldserver **8086**, pont IA 15911, HermesProxy 1119/8081/8084 et instance **8096**
+  (son 8086 par défaut entre en conflit), tous sur 127.0.0.1 ; multijoueur 11012 (partie ouverte seulement). Vanilla
+  3315/3724/8085, BC 3726/8087 : les éditions coexistent. HeidiSQL (`Tools/HeidiSQL`) et Keira3 se connectent en root.
+- `acore_auth.build_info` est vide dans le dump du royaume : sans la ligne 12340, authserver refuse tout client (code 9).
+  `server::ensure_realm` et `Tools/Run-World.ps1` l'insèrent (INSERT IGNORE).
 - `Server/Data/dbc` vient du VPS (enUS 3.3.5a complet) : les DBC Map/AreaTable des clients frFR locaux sont 3.3.3a.
 - Launcher en **Rust** (egui **0.32**, ne pas monter ; crate `mysql` pur Rust), fork de `../HomeCraft/Launcher`.
   Compilation : `cargo build --release` dans `Launcher/` (PATH : `~/.cargo/bin`, VS Build Tools), puis copie de

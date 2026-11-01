@@ -1,0 +1,51 @@
+# Tests\Test-Network.ps1 (copie isolée %USERPROFILE%\HomeCraftTests\wotlk, invité HomeCraftTests\wotlk-invite) — 2026-11-01 17:23
+# Cœur : binaires actuels (sans correctif 1.0), launcher 1.0
+[17:18:12] 0. préparation : hôte %USERPROFILE%\HomeCraftTests\wotlk, invité %USERPROFILE%\HomeCraftTests\wotlk-invite
+[17:18:12]    OK 0. aucun composant réseau externe dans les installations
+[17:18:12] 1. hôte : serveur, compte invité, partie ouverte, invitation
+[17:21:25]    OK 1. hôte prêt : serveur, compte invité, partie ouverte sur 11012, code HC2-
+[17:21:25]    OK 1b. code : clé propre à ce joueur (32 octets), identifiant, adresse(s), expiration ; aucun mot de passe
+[17:21:25] 2. connexion non autorisée au port de l'hôte
+[17:21:25]    OK 2. données sans invitation valide : connexion fermée par l'hôte, aucune réponse
+[17:21:25] 3. invité : liaison puis jeu
+[17:21:28]    OK 3. invité relié à l'hôte (canal de présence chiffré)
+[17:22:29]    OK 3b. personnage de l'invité créé et en jeu 40 s à travers la liaison (auth 13725 et monde 18086)
+[17:22:29] 4. secrets absents des journaux
+[17:22:29]    OK 4. clé d'invitation, code et mot de passe absents de tous les journaux
+[17:22:29] 5. fermeture de l'hôte puis de l'invité
+[17:22:43]    OK 5. fermeture de l'hôte détectée par l'invité ; aucun processus ni port d'écoute résiduel
+OK       0. aucun composant réseau externe dans les installations
+OK       1. hôte prêt : serveur, compte invité, partie ouverte sur 11012, code HC2-
+OK       1b. code : clé propre à ce joueur (32 octets), identifiant, adresse(s), expiration ; aucun mot de passe
+OK       2. données sans invitation valide : connexion fermée par l'hôte, aucune réponse
+OK       3. invité relié à l'hôte (canal de présence chiffré)
+OK       3b. personnage de l'invité créé et en jeu 40 s à travers la liaison (auth 13725 et monde 18086)
+OK       4. clé d'invitation, code et mot de passe absents de tous les journaux
+OK       5. fermeture de l'hôte détectée par l'invité ; aucun processus ni port d'écoute résiduel
+Dossier du test : %USERPROFILE%\HomeCraftTests\wotlk\Logs\network-test
+Réseau : tout est conforme (sur une seule machine ; traversée d'une box non testée)
+
+# Sortie du client de test (invité, auth 127.0.0.1:13725 et monde 127.0.0.1:18086 = redirections du launcher invité) :
+EVENT 1793550088 realm_auth_ok account=NETGUESTWYK
+EVENT 1793550088 realm name="HomeCraft" address=127.0.0.1:8086 id=1
+EVENT 1793550088 world_auth_ok
+EVENT 1793550089 char_created name=Netoxhym
+EVENT 1793550089 in_world name=Netoxhym guid=541
+EVENT 1793550089 chat type=0 from=0 text="Ce serveur utilise le module |cff4CFF00Arène 1v1|r."
+EVENT 1793550089 chat type=0 from=0 text="This server is running the |cff4CFF00AutoBalance |rmodule."
+EVENT 1793550089 chat type=0 from=0 text="|cff00ff00This server runs with |cff00ccffmod-playerbots|r |cffcccccchttps://github.com/mod-playerbots/mod-playerbots|r"
+EVENT 1793550089 chat type=0 from=0 text="|cff00ff00Playerbots:|r The server is configured with 40 bots."
+EVENT 1793550089 chat type=0 from=0 text="This server is running the |cff4CFF00Solo Dungeon Finder |rmodule."
+EVENT 1793550089 chat type=0 from=0 text="This server is running the |cff4CFF00SoloCraft |rmodule."
+EVENT 1793550129 stayed seconds=40
+EVENT 1793550149 logout_complete
+
+# Journal du launcher hôte : création du compte invité (mot de passe masqué) :
+17:21:24 console> account create NETGUESTWYK <masqué>
+
+# Journal réseau de l'hôte (fin) :
+17:18:15 partie ouverte sur le port 11012
+17:18:16 perçage de NAT prêt (UDP 11012, adresse publique <adresse masquée>:11012)
+17:18:16 invitation créée : Joueur (00d09b425278aa9041c9f09c00417b4e), valable 24 h, 1 adresse(s)
+17:21:29 liaison QUIC établie avec <adresse masquée>:64699 (perçage de NAT)
+17:22:36 partie fermée (toutes les invitations sont invalidées)

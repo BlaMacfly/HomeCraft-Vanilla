@@ -1,0 +1,18 @@
+# Test-Launcher.ps1 dans la copie isolée %USERPROFILE%/HomeCraftTests/wotlk — journal du launcher (lignes hors console worldserver)
+14:19:49 vérification : composants OK, client absent (%USERPROFILE%\HomeCraftTests\wotlk\Client), manques : 8
+14:19:52 vérification : composants OK, client absent (%USERPROFILE%\HomeCraftTests\wotlk\Client), manques : 8
+14:20:00 MySQL opérationnelle sur 127.0.0.1:3316
+14:20:03 authserver opérationnel sur 127.0.0.1:3725
+14:21:25 monde opérationnel sur 127.0.0.1:8086
+14:21:46 arrêt du serveur de jeu : sauvegarde de tous les personnages (saveall), puis arrêt programmé
+14:21:50 worldserver arrêté proprement (personnages sauvegardés)
+14:21:50 authserver arrêté
+14:21:51 MySQL arrêtée
+14:21:51 vérification : composants OK, client absent (%USERPROFILE%\HomeCraftTests\wotlk\Client), manques : 8
+
+# Tableau de contrôles affiché par Test-Launcher.ps1 (2026-11-01 14:22:00) : 18/18 OK, « TEST RÉUSSI »
+# ports ouverts : 3316 à t+14 s, 3725 à t+15 s, 8086 à t+96 s ; écoute 127.0.0.1:8086, :3725, :3316 seulement ;
+# WM_CLOSE à t+118 s ; launcher terminé (code 0) après 123 s ; aucun processus orphelin ; CommandServerPort = 0.
+# Clés générées relevées ensuite dans la copie : worldserver.conf « HomeCraft.DisableAfkKick = 1 »,
+# « HomeCraft.AllowMultipleSessionsPerAccount = 1 », « HomeCraft.MaxSessionsPerAccount = 4 » ; playerbots.conf
+# « AiPlayerbot.HomeCraftLLM.Enabled = 0 » ; authserver.conf « RealmServerPort = 3725 ».

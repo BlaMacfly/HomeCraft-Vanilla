@@ -16,21 +16,27 @@
 param(
     [switch]$Configure,
     [string]$Target = "",
-    [switch]$Install
+    [switch]$Install,
+    # Arbre source à compiler (défaut : le clone Build\src\sylvaniacore-wotlk) et jonction courte qui y mène (défaut C:\hc).
+    # Un second arbre (ex. le worktree homecraft-1.0) se compile à part avec sa propre jonction : -SourceDir … -Junction C:\hc10
+    [string]$SourceDir = "",
+    [string]$Junction = "C:\hc"
 )
 # Pas de "Stop" : CMake écrit ses avertissements sur stderr et PowerShell 5.1 en ferait des erreurs bloquantes
 # (NativeCommandError). Les échecs sont détectés par $LASTEXITCODE.
 $ErrorActionPreference = "Continue"
 $root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
-$srcReal = Join-Path $root "Build\src\sylvaniacore-wotlk"
+$srcReal = if ($SourceDir) { (Resolve-Path $SourceDir).Path } else { Join-Path $root "Build\src\sylvaniacore-wotlk" }
 # Chemin court obligatoire : avec 24 modules, les lignes de commande de rc.exe/cl.exe dépassent la limite Windows
 # (erreur MSB6003 « Nom de fichier ou extension trop long ») si l'on compile depuis Build\src\... .
 # Une jonction NTFS C:\hc -> le clone (pas besoin de droits administrateur) ; répertoire de build C:\hc\b.
-$src = "C:\hc"
+$src = $Junction
 if (-not (Test-Path $src)) {
     cmd /c mklink /J "$src" "$srcReal" | Out-Null
     if (-not (Test-Path $src)) { throw "impossible de créer la jonction $src -> $srcReal" }
 }
+$linked = (Get-Item $src).Target
+if ($linked -and ((Resolve-Path ($linked | Select-Object -First 1)).Path.TrimEnd('\') -ne $srcReal.TrimEnd('\'))) { throw "$src mène à $linked et non à $srcReal" }
 $bld = Join-Path $src "b"
 $logDir = Join-Path $root "Logs"
 New-Item -ItemType Directory -Force $logDir | Out-Null

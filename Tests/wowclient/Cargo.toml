@@ -1,0 +1,12 @@
+[package]
+name = "hc-wowclient"
+version = "0.1.0"
+edition = "2021"
+description = "Client WoW 3.3.5a (12340) minimal sans interface, pour les tests d’intégration de HomeCraft Edition WoTLK (jamais livré)"
+publish = false
+
+[dependencies]
+sha1 = "0.10"
+num-bigint = "0.4"
+rand = "0.8"
+flate2 = "1"

@@ -32,3 +32,6 @@
 Thumbs.db
 desktop.ini
 *.log
+
+# Client de test du protocole (compilé)
+/Tests/wowclient/target/

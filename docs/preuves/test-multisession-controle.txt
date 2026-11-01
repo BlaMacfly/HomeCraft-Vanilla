@@ -1,0 +1,44 @@
+# Tests\Test-Multisession.ps1 -UnpatchedControl — ANCIEN cœur (worldserver d'avant 1.0, homecraft-playerbots) avec les MÊMES options HomeCraft.* écrites — 2026-11-01 17:56
+# Attendu et obtenu : options ignorées, la 2e session expulse la 1re, la déconnexion en AFK est acceptée.
+[17:54:10] 0. démarrage du serveur de test et création du compte MBOXHXF
+[17:54:41]    OK 0. compte de test créé par la console
+[17:54:41]    OK 0. options écrites (multi-sessions 1, max 4, anti-AFK 1)
+[17:54:41] C1. contrôle : deux sessions du même compte sur un cœur sans correctif
+[17:55:33]    OK C1. client de test : authentification, création et entrée en jeu (3.3.5a)
+[17:55:33]    OK C1. contrôle : la 2e session du compte déconnecte la 1re (code 5)
+[17:55:33] C2. contrôle : demande de déconnexion en mode absent
+[17:55:55]    OK C2. contrôle : déconnexion en mode absent acceptée (reason=0)
+[17:56:02]    OK arrêt sans processus résiduel
+OK       0. compte de test créé par la console
+OK       0. options écrites (multi-sessions 1, max 4, anti-AFK 1)
+OK       C1. client de test : authentification, création et entrée en jeu (3.3.5a)
+OK       C1. contrôle : la 2e session du compte déconnecte la 1re (code 5)
+OK       C2. contrôle : déconnexion en mode absent acceptée (reason=0)
+OK       arrêt sans processus résiduel
+Journaux des clients : %USERPROFILE%\HomeCraftTests\wotlk\Logs\multisession
+Multisession : tout est conforme
+
+# Sorties des clients :
+== Mbhxfa-175533.log
+EVENT 1793552081 realm_auth_ok account=MBOXHXF
+EVENT 1793552081 realm name="HomeCraft" address=127.0.0.1:8086 id=1
+EVENT 1793552081 world_auth_ok
+EVENT 1793552081 char_created name=Mbhxfa
+EVENT 1793552081 in_world name=Mbhxfa guid=547
+EVENT 1793552082 ERROR connexion au monde fermée par le serveur
+== Mbhxfb.log
+EVENT 1793552082 realm_auth_ok account=MBOXHXF
+EVENT 1793552082 realm name="HomeCraft" address=127.0.0.1:8086 id=1
+EVENT 1793552082 world_auth_ok
+EVENT 1793552082 char_created name=Mbhxfb
+EVENT 1793552083 in_world name=Mbhxfb guid=548
+EVENT 1793552113 stayed seconds=30
+EVENT 1793552133 logout_complete
+== Mbhxfa.log
+EVENT 1793552133 realm_auth_ok account=MBOXHXF
+EVENT 1793552133 realm name="HomeCraft" address=127.0.0.1:8086 id=1
+EVENT 1793552133 world_auth_ok
+EVENT 1793552133 in_world name=Mbhxfa guid=547
+EVENT 1793552133 afk_set
+EVENT 1793552135 logout_response reason=0
+EVENT 1793552155 logout_complete
