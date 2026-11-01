@@ -7,6 +7,17 @@
 //!   le module est désactivé par variables d'environnement (Anticheat_Enable=0, …), ses défauts valant déjà 0.
 
 use crate::db::{port_open, MariaDb, CREATE_NO_WINDOW};
+#[cfg(test)]
+mod console_tests {
+    #[test]
+    fn sortie_oem_decodee() {
+        // « Compte créé » en page de code 850 (é = 0x82) ; une ligne UTF-8 reste inchangée.
+        if unsafe { windows_sys::Win32::Globalization::GetOEMCP() } == 850 {
+            assert_eq!(super::decode_console_line(b"Compte cr\x82\x82"), "Compte créé");
+        }
+        assert_eq!(super::decode_console_line("déjà".as_bytes()), "déjà");
+    }
+}
 use crate::paths::{Layout, CLIENT_BUILD, DB_CHARACTERS, DB_LOGS, DB_REALMD, DB_WORLD, MARIADB_PORT, REALMD_PORT, REALM_NAME, WORLD_PORT};
 use crate::settings::Settings;
 use mysql::prelude::*;
@@ -41,6 +52,23 @@ fn set_or_append(lines: &mut Vec<String>, key: &str, value: &str) {
     if set_conf_value(lines, key, value).is_err() {
         lines.push(format!("{key} = {value}"));
     }
+}
+
+/// Ligne de la sortie de mangosd : le core convertit ses textes (UTF-8) vers la page de code OEM de la console
+/// (850 sur un Windows français) avant de les écrire ; décodée comme telle, sinon les accents deviennent « � »
+/// (« Compte cr��: … »). Une ligne déjà en UTF-8 valide est gardée telle quelle.
+pub fn decode_console_line(b: &[u8]) -> String {
+    if let Ok(s) = std::str::from_utf8(b) {
+        return s.to_string();
+    }
+    use windows_sys::Win32::Globalization::{MultiByteToWideChar, CP_OEMCP};
+    let n = unsafe { MultiByteToWideChar(CP_OEMCP, 0, b.as_ptr(), b.len() as i32, std::ptr::null_mut(), 0) };
+    if n <= 0 {
+        return String::from_utf8_lossy(b).into_owned();
+    }
+    let mut w = vec![0u16; n as usize];
+    unsafe { MultiByteToWideChar(CP_OEMCP, 0, b.as_ptr(), b.len() as i32, w.as_mut_ptr(), n) };
+    String::from_utf16_lossy(&w)
 }
 
 fn db_info(creds: &crate::credentials::DbCredentials, db: &str) -> String {
@@ -265,7 +293,7 @@ impl Mangosd {
                     match reader.read_until(b'\n', &mut buf) {
                         Ok(0) | Err(_) => break,
                         Ok(_) => {
-                            let line = String::from_utf8_lossy(&buf).trim_end().to_string();
+                            let line = decode_console_line(&buf).trim_end().to_string();
                             if line.is_empty() {
                                 continue;
                             }

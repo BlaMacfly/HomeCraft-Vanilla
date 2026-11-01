@@ -1,0 +1,23 @@
+    Finished `release` profile [optimized] target(s) in 11.85s
+[19:09:20] 0. fournisseur SIMULÉ (http://127.0.0.1:18234/v1)
+[19:09:21]    OK 0. fournisseur simulé répond et propose hc-simule
+[19:09:21] 1. démarrage avec l'IA activée
+[19:10:57]    OK 1. pont IA démarré avant mangosd
+[19:10:57]    OK 1b. aiplayerbot.conf : LLM activé vers le pont local seulement, jamais la clé ni l'adresse du 
+fournisseur
+[19:10:57]    OK 1c. pont : santé OK, demande sans jeton local refusée (401)
+[19:10:57] 2. Aiaopajm chuchote à Gnalizz (après .appear pour être à côté)
+[19:14:04]    OK 2. le pont a appelé le modèle pour Gnalizz et le bot a répondu en chuchotant (CHAT_MSG_WHISPER = 7 en 
+2.4.3)
+[19:14:04]    intention proposée par le modèle : [hc:follow], exécutée : True
+[19:14:04]    OK 2b. le fournisseur simulé a reçu la clé d'API déchiffrée (DPAPI) et les consignes du pont
+[19:14:04]    OK 2c. intention [hc:follow] du modèle exécutée par le bot (fil du monde, liste blanche)
+[19:14:10] 3. repli : fournisseur injoignable (port fermé)
+[19:16:27]    OK 3. fournisseur injoignable : échec journalisé par le pont, le module bascule
+[19:16:27]    OK 3b. réponse classique du bot reçue pendant le repli
+[19:16:34] 4. recherche de la clé d'API dans les fichiers et journaux
+[19:16:35]    OK 4. clé d'API introuvable en clair dans 80 fichiers (journaux, configuration, UserData)
+Dossier du test : C:\Users\Marty\HomeCraftTests\bc\Logs\ai-test
+IA : tout est conforme
+
+[exited with code 0]

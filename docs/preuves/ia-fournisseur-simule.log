@@ -1,0 +1,4 @@
+19:09:20 fournisseur simulé à l'écoute sur 127.0.0.1:18234
+19:09:21 GET /v1/models HTTP/1.1 -> 62 octets (aucune clé)
+19:11:09 génération demandée : modèle hc-simule, consignes 797 caractères, clé attendue reçue
+19:11:09 POST /v1/chat/completions HTTP/1.1 -> 172 octets (clé attendue reçue)

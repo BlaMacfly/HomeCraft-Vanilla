@@ -1,0 +1,13 @@
+EVENT 1793556657 realm_auth_ok account=AITESTEXJ
+EVENT 1793556657 realm name="HomeCraft BC" address=127.0.0.1:8087
+EVENT 1793556658 world_auth_ok
+EVENT 1793556660 char_created name=Aiaopajm
+EVENT 1793556660 in_world name=Aiaopajm guid=65
+EVENT 1793556660 chat type=0 from=0 text="[Tickets]: Queue system status: on"
+EVENT 1793556660 chat type=0 from=0 text="Appearing at |cffffffff|Hplayer:Gnalizz|h[Gnalizz]|h|r's location."
+EVENT 1793556660 teleport_ack
+EVENT 1793556664 whisper_sent to=Gnalizz
+EVENT 1793556669 chat type=7 from=44 text="Je suis"
+EVENT 1793556674 chat type=7 from=44 text="Avec plaisir, je te suis !"
+EVENT 1793556844 stayed seconds=180
+EVENT 1793556844 logout_complete

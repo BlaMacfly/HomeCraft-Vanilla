@@ -33,6 +33,9 @@ function Step { param([string]$m) Write-Host "[$(Get-Date -Format HH:mm:ss)] $m"
 function Record { param([string]$Name, [bool]$Ok) $script:results[$Name] = $Ok; Step ("   {0} {1}" -f $(if ($Ok) { 'OK' } else { 'ÉCHEC' }), $Name) }
 # Requête SQL (root, lecture) : sortie et erreurs du client mariadb complètes (sous PowerShell 5.1, Invoke-Sql ne
 # remonterait que la première ligne d'erreur, par exemple « -------------- »).
+# Arguments du client de test : sous PowerShell 5.1, Start-Process -ArgumentList ne met pas entre guillemets un
+# argument contenant des espaces (« .appear Nom » devenait deux arguments, le chuchotement était tronqué).
+function Q { param([string[]]$A) $A | ForEach-Object { if ($_ -match '[\s"]') { '"' + ($_ -replace '"', '\"') + '"' } else { $_ } } }
 function Sql { param($q)
     $cli = Join-Path $Root 'Server\Database\mariadb\bin\mariadb.exe'
     $env:MYSQL_PWD = (Get-DbCredentials).rootPassword
@@ -122,7 +125,7 @@ Record '1c. pont : santé OK, demande sans jeton local refusée (401)' ($health 
 # ---- 2. Un joueur chuchote à un bot connecté ; réponse générée par le modèle
 $bot = Sql "SELECT c.name FROM tbccharacters.characters c JOIN tbcrealmd.account a ON a.id=c.account WHERE a.username LIKE 'RNDBOT%' AND c.online=1 AND c.race IN (1,3,4,7,11) ORDER BY c.level DESC LIMIT 1"
 Step "2. $char chuchote à $bot (après .appear pour être à côté)"
-$c = Start-Process -FilePath $wc -ArgumentList @('--account', $acct, '--password-env', 'HC_TEST_PASS', '--char', $char, '--say', ".appear $bot", '--whisper', $bot, 'Salut ! Tu veux bien me suivre, s''il te plaît ?', '--expect-reply-from', $bot, '--stay', '180') -NoNewWindow -PassThru -RedirectStandardOutput (Join-Path $work 'client-ia.log') -RedirectStandardError (Join-Path $work 'client-ia.err')
+$c = Start-Process -FilePath $wc -ArgumentList (Q @('--account', $acct, '--password-env', 'HC_TEST_PASS', '--char', $char, '--say', ".appear $bot", '--whisper', $bot, 'Salut ! Tu veux bien me suivre, s''il te plaît ?', '--expect-reply-from', $bot, '--stay', '180')) -NoNewWindow -PassThru -RedirectStandardOutput (Join-Path $work 'client-ia.log') -RedirectStandardError (Join-Path $work 'client-ia.err')
 $null = $c.Handle
 $c.WaitForExit(400000) | Out-Null
 $cl = Get-Content (Join-Path $work 'client-ia.log') -Raw -ErrorAction SilentlyContinue
@@ -136,7 +139,7 @@ Step ("   intention proposée par le modèle : " + $(if ($intent) { "[hc:$intent
 Copy-Item (Join-Path $Root 'Logs\ai-bridge.log') (Join-Path $work 'ai-bridge.log') -ErrorAction SilentlyContinue
 if ($Mock) {
     $ml = Get-Content $mockLog -Raw -Encoding UTF8 -ErrorAction SilentlyContinue
-    Record '2b. le fournisseur simulé a reçu la clé d''API déchiffrée (DPAPI) et les consignes du pont' (($ml -match 'génération demandée : modèle hc-simule, consignes \d+ caractères, clé attendue reçue') -and ($ml -notmatch 'AUTRE clé|aucune clé'))
+    Record '2b. le fournisseur simulé a reçu la clé d''API déchiffrée (DPAPI) et les consignes du pont' (($ml -match 'génération demandée : modèle hc-simule, consignes \d+ caractères, clé attendue reçue') -and -not @(($ml -split "`n") | Where-Object { $_ -match 'POST /v1/chat' -and $_ -notmatch 'clé attendue reçue' }).Count)
     Record '2c. intention [hc:follow] du modèle exécutée par le bot (fil du monde, liste blanche)' ($intent -eq 'follow' -and $executed)
 }
 Stop-Launcher
@@ -148,11 +151,11 @@ $ok = Start-Launcher -Until 'monde opérationnel'
 Start-Sleep 5
 $bot = Sql "SELECT c.name FROM tbccharacters.characters c JOIN tbcrealmd.account a ON a.id=c.account WHERE a.username LIKE 'RNDBOT%' AND c.online=1 AND c.race IN (1,3,4,7,11) ORDER BY c.level DESC LIMIT 1"
 # Premier chuchotement : la génération échoue (le pont répond 502), le module bascule ; second : réponse classique.
-$c1 = Start-Process -FilePath $wc -ArgumentList @('--account', $acct, '--password-env', 'HC_TEST_PASS', '--char', $char, '--whisper', $bot, 'Bonjour !', '--stay', '25') -NoNewWindow -PassThru -RedirectStandardOutput (Join-Path $work 'client-repli1.log') -RedirectStandardError (Join-Path $work 'client-repli1.err')
+$c1 = Start-Process -FilePath $wc -ArgumentList (Q @('--account', $acct, '--password-env', 'HC_TEST_PASS', '--char', $char, '--say', ".appear $bot", '--whisper', $bot, 'Bonjour !', '--stay', '25')) -NoNewWindow -PassThru -RedirectStandardOutput (Join-Path $work 'client-repli1.log') -RedirectStandardError (Join-Path $work 'client-repli1.err')
 $null = $c1.Handle
 $c1.WaitForExit(120000) | Out-Null
 Start-Sleep 20
-$c2 = Start-Process -FilePath $wc -ArgumentList @('--account', $acct, '--password-env', 'HC_TEST_PASS', '--char', $char, '--whisper', $bot, 'Salut, ça va ?', '--expect-reply-from', $bot, '--stay', '30') -NoNewWindow -PassThru -RedirectStandardOutput (Join-Path $work 'client-repli2.log') -RedirectStandardError (Join-Path $work 'client-repli2.err')
+$c2 = Start-Process -FilePath $wc -ArgumentList (Q @('--account', $acct, '--password-env', 'HC_TEST_PASS', '--char', $char, '--say', ".appear $bot", '--whisper', $bot, 'Salut, ça va ?', '--expect-reply-from', $bot, '--stay', '30')) -NoNewWindow -PassThru -RedirectStandardOutput (Join-Path $work 'client-repli2.log') -RedirectStandardError (Join-Path $work 'client-repli2.err')
 $null = $c2.Handle
 $c2.WaitForExit(120000) | Out-Null
 $mlog = Get-Content $log -Raw -Encoding UTF8

@@ -46,10 +46,14 @@ const SMSG_MESSAGECHAT: u16 = 0x096;
 const CMSG_PING: u32 = 0x1DC;
 const CMSG_LOGOUT_REQUEST: u32 = 0x04B;
 const SMSG_LOGOUT_COMPLETE: u16 = 0x04D;
+const MSG_MOVE_TELEPORT_ACK: u16 = 0x0C7;
+const SMSG_NEW_WORLD: u16 = 0x03E;
+const MSG_MOVE_WORLDPORT_ACK: u32 = 0x0DC;
 
 const AUTH_OK: u8 = 0x0C;
 const CHAR_CREATE_SUCCESS: u8 = 0x2F;
 
+const CHAT_MSG_SYSTEM: u8 = 0x00;
 const CHAT_MSG_SAY: u8 = 0x01;
 const CHAT_MSG_PARTY: u8 = 0x02;
 const CHAT_MSG_WHISPER: u8 = 0x07;
@@ -410,10 +414,10 @@ fn parse_char_enum(b: &[u8]) -> Vec<(u64, String)> {
     out
 }
 
-/// Message du serveur : (type, guid de l'émetteur, texte), pour dire / groupe / chuchoter.
+/// Message du serveur : (type, guid de l'émetteur, texte), pour système / dire / groupe / chuchoter.
 fn parse_chat(b: &[u8]) -> Option<(u8, u64, String)> {
     let t = *b.first()?;
-    if ![CHAT_MSG_SAY, CHAT_MSG_PARTY, CHAT_MSG_WHISPER].contains(&t) {
+    if ![CHAT_MSG_SYSTEM, CHAT_MSG_SAY, CHAT_MSG_PARTY, CHAT_MSG_WHISPER].contains(&t) {
         return None;
     }
     let guid = u64::from_le_bytes(b.get(5..13)?.try_into().ok()?);
@@ -422,6 +426,48 @@ fn parse_chat(b: &[u8]) -> Option<(u8, u64, String)> {
         return None;
     }
     Some((t, guid, cstring(b, &mut p)))
+}
+
+/// Téléportations demandées par le serveur (commande MJ .appear, .tele…) : sans accusé de réception, le serveur
+/// laisse le personnage sur place (téléportation proche : MSG_MOVE_TELEPORT_ACK ; autre carte : SMSG_NEW_WORLD).
+/// Serveur -> client : GUID compacté, compteur, déplacement ; client -> serveur : GUID complet, compteur, horodatage
+/// (MovementHandler.cpp de mangos-tbc). Renvoie vrai si le paquet a été traité.
+fn answer_teleport(w: &mut World, p: &Packet, guid: u64, t0: Instant) -> bool {
+    match p.opcode {
+        MSG_MOVE_TELEPORT_ACK => {
+            let Some(&mask) = p.body.first() else { return true };
+            let i = 1 + mask.count_ones() as usize;
+            let Some(c) = p.body.get(i..i + 4) else { return true };
+            let mut b = guid.to_le_bytes().to_vec();
+            b.extend_from_slice(c);
+            b.extend_from_slice(&(t0.elapsed().as_millis() as u32).to_le_bytes());
+            w.send(MSG_MOVE_TELEPORT_ACK as u32, &b);
+            event("teleport_ack");
+            true
+        }
+        SMSG_NEW_WORLD => {
+            w.send(MSG_MOVE_WORLDPORT_ACK, &[]);
+            event("worldport_ack");
+            true
+        }
+        _ => false,
+    }
+}
+
+/// Traite les paquets reçus pendant `d` (téléportations, messages) : laisse le temps à une commande d'agir.
+fn pump(w: &mut World, rx: &mpsc::Receiver<Option<Packet>>, guid: u64, t0: Instant, d: Duration) {
+    let end = Instant::now() + d;
+    while Instant::now() < end {
+        let Some(p) = recv(rx, Duration::from_millis(200)) else { continue };
+        if answer_teleport(w, &p, guid, t0) {
+            continue;
+        }
+        if p.opcode == SMSG_MESSAGECHAT {
+            if let Some((t, g, text)) = parse_chat(&p.body) {
+                event(format!("chat type={t} from={g} text={text:?}"));
+            }
+        }
+    }
 }
 
 fn chat(w: &mut World, kind: u8, target: Option<&str>, text: &str) {
@@ -493,6 +539,7 @@ fn main() {
         fail(4, format!("connexion du personnage refusée (code {})", l.body.first().copied().unwrap_or(0)));
     }
     event(format!("in_world name={} guid={guid}", args.character));
+    let t0 = Instant::now();
 
     if args.afk {
         chat(&mut w, CHAT_MSG_AFK, None, "");
@@ -500,6 +547,8 @@ fn main() {
     }
     if let Some(t) = &args.say {
         chat(&mut w, CHAT_MSG_SAY, None, t);
+        // Commande MJ éventuelle (.appear…) : réponse et téléportation traitées avant la suite.
+        pump(&mut w, &rx, guid, t0, Duration::from_secs(4));
     }
     if let Some((target, text)) = &args.whisper {
         chat(&mut w, CHAT_MSG_WHISPER, Some(target), text);
@@ -520,6 +569,9 @@ fn main() {
             last_ping = Instant::now();
         }
         let Some(p) = recv(&rx, Duration::from_millis(500)) else { continue };
+        if answer_teleport(&mut w, &p, guid, t0) {
+            continue;
+        }
         match p.opcode {
             SMSG_LOGOUT_COMPLETE => fail(5, "déconnecté du monde par le serveur (retour à la sélection des personnages)"),
             SMSG_MESSAGECHAT => {
