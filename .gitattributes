@@ -4,3 +4,5 @@
 *.ico binary
 *.cer binary
 *.sh text eol=lf
+# Patchs CMaNGOS : octets exacts (PlayerbotAI.cpp est en CRLF dans les sources), sinon git apply échoue
+Build/cmangos-patches/*.patch -text
