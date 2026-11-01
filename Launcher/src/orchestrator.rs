@@ -401,16 +401,7 @@ impl Orchestrator {
             }
             Command::Console(c) => self.console(&c),
             Command::RefreshAccounts => self.refresh_accounts(),
-            Command::CreateAccount { user, pass, gm } => {
-                self.console_shown(&format!("account create {user} {pass}"), &format!("account create {user} ********"));
-                std::thread::sleep(Duration::from_millis(400));
-                self.console(&format!("account set gmlevel {user} {gm}"));
-                std::thread::sleep(Duration::from_millis(400));
-                // Extension du compte : 1 = The Burning Crusade (0 = classique). Sans elle, pas de races ni de zones BC.
-                self.console(&format!("account set addon {user} 1"));
-                std::thread::sleep(Duration::from_millis(400));
-                self.refresh_accounts();
-            }
+            Command::CreateAccount { user, pass, gm } => self.create_account(&user, &pass, gm),
             Command::SetPassword { user, pass } => {
                 self.console_shown(&format!("account set password {user} {pass} {pass}"), &format!("account set password {user} ******** ********"))
             }
@@ -1518,6 +1509,48 @@ impl Orchestrator {
             }
             None => self.log(tr!(ACC_NEED_SERVER)),
         }
+    }
+
+    /// Création par la console du serveur, puis contrôle en base : le journal ne dit « créé » que si le compte existe
+    /// vraiment (la console ne renvoie pas de code d'erreur).
+    fn create_account(&mut self, user: &str, pass: &str, gm: u8) {
+        let upper = user.to_ascii_uppercase().replace('\'', "");
+        let exists = |o: &Orchestrator| -> Option<bool> {
+            let mut c = o.db.as_ref()?.root_conn().ok()?;
+            use mysql::prelude::Queryable;
+            c.query_first::<u64, _>(format!("SELECT COUNT(*) FROM {DB_REALMD}.account WHERE UPPER(username)='{upper}'")).ok().flatten().map(|n| n > 0)
+        };
+        if self.mangosd.is_none() {
+            self.log(tr!(ACC_NEED_SERVER));
+            self.log(format!("création du compte impossible : {upper}"));
+            return;
+        }
+        if exists(self) == Some(true) {
+            self.log(format!("compte {upper} : existe déjà, non recréé"));
+            self.shared.lock().unwrap().notice = Some(format!("{upper} : existe déjà"));
+            return;
+        }
+        self.console_shown(&format!("account create {user} {pass}"), &format!("account create {user} ********"));
+        std::thread::sleep(Duration::from_millis(400));
+        self.console(&format!("account set gmlevel {user} {gm}"));
+        std::thread::sleep(Duration::from_millis(400));
+        // Extension du compte : 1 = The Burning Crusade (0 = classique). Sans elle, pas de races ni de zones BC.
+        self.console(&format!("account set addon {user} 1"));
+        // La console est asynchrone : le compte apparaît en base peu après.
+        let mut created = false;
+        for _ in 0..20 {
+            std::thread::sleep(Duration::from_millis(300));
+            if exists(self) == Some(true) {
+                created = true;
+                break;
+            }
+        }
+        if created {
+            self.log(format!("compte {upper} créé (niveau GM {gm}, extension TBC)"));
+        } else {
+            self.log(format!("création du compte impossible : {upper} (voir la sortie de la console)"));
+        }
+        self.refresh_accounts();
     }
 
     fn refresh_accounts(&mut self) {

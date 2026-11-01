@@ -25,3 +25,4 @@
 # ---- Divers
 Thumbs.db
 desktop.ini
+/Tests/wowclient/target/

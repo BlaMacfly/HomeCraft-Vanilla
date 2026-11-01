@@ -119,7 +119,8 @@ foreach ($f in $files) {
 if (Test-Path (Join-Path $bin 'warden_modules')) { Copy-Item (Join-Path $bin 'warden_modules') $out -Recurse -Force }
 # Runtime Visual C++ 2015-2022 à côté des programmes : celui livré avec MariaDB (composant figé du manifeste), comme
 # en Vanilla ; le serveur démarre ainsi sur un Windows sans « Redistributable » installé.
-$mdb = Join-Path $script:Layout.MariaDbBin '.'
+# (dossier d'installation <racine>\Server\mangos-tbc : MariaDB est dans <racine>\Server\Database\mariadb\bin)
+$mdb = Join-Path (Split-Path -Parent $out) 'Database\mariadb\bin'
 foreach ($d in $out, (Join-Path $out 'Extractors')) {
     foreach ($f in 'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll', 'msvcp140_1.dll', 'msvcp140_2.dll', 'msvcp140_atomic_wait.dll', 'msvcp140_codecvt_ids.dll', 'concrt140.dll') {
         $s = Join-Path $mdb $f

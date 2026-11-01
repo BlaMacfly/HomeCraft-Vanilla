@@ -17,10 +17,12 @@ $cred = Get-DbCredentials
 
 # 1. Fichier de configuration géré (régénéré à chaque démarrage : il ne contient rien de personnel).
 # Le dump tbcmangos fait 283 Mo : buffer pool à 512 Mo et paquets de 256 Mo pour l'import.
+# Barres obliques : dans un fichier d'options MariaDB, « \b », « \t », « \n »… sont des échappements.
+function Get-IniPath([string]$p) { $p -replace '\\', '/' }
 $ini = @"
 [mysqld]
-basedir=$(Split-Path $bin)
-datadir=$($Layout.MariaDbData)
+basedir=$(Get-IniPath (Split-Path $bin))
+datadir=$(Get-IniPath $Layout.MariaDbData)
 port=$($Layout.MariaDbPort)
 bind-address=127.0.0.1
 skip-name-resolve
@@ -31,8 +33,8 @@ character-set-server=utf8mb3
 collation-server=utf8mb3_general_ci
 innodb_buffer_pool_size=512M
 innodb_flush_log_at_trx_commit=2
-log_error=$($Layout.Logs)\mariadb-error.log
-pid-file=$($Layout.MariaDbPid)
+log_error=$(Get-IniPath $Layout.Logs)/mariadb-error.log
+pid-file=$(Get-IniPath $Layout.MariaDbPid)
 
 [client]
 port=$($Layout.MariaDbPort)

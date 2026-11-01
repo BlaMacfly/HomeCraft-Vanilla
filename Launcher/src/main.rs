@@ -58,6 +58,8 @@ fn main() -> eframe::Result {
             (Some("addonon"), Some(n)) => Some(orchestrator::Command::AddonSetActive(n.clone(), true)),
             (Some("addondel"), Some(n)) => Some(orchestrator::Command::AddonRemove(n.clone())),
             (Some("accdel"), Some(n)) => Some(orchestrator::Command::DeleteAccount(n.clone())),
+            // Tests : --do acccreate <compte> <mot de passe> [niveau GM] (après --start, exécuté une fois le monde prêt)
+            (Some("acccreate"), Some(u)) => args.get(i + 3).map(|p| orchestrator::Command::CreateAccount { user: u.clone(), pass: p.clone(), gm: args.get(i + 4).and_then(|g| g.parse().ok()).unwrap_or(0) }),
             (Some("mpqbuild"), Some(p)) => Some(orchestrator::Command::PatchBuild(std::path::PathBuf::from(p))),
             (Some("reimportworld"), _) => Some(orchestrator::Command::ReimportWorld),
             (Some("mmaps"), _) => Some(orchestrator::Command::GenerateMmaps),

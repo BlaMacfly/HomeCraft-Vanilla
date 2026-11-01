@@ -89,11 +89,13 @@ impl MariaDb {
             "[mysqld]\nbasedir={base}\ndatadir={data}\nport={port}\nbind-address=127.0.0.1\nskip-name-resolve\n\
 max_allowed_packet=128M\ncharacter-set-server=utf8mb3\ncollation-server=utf8mb3_general_ci\n\
 innodb_buffer_pool_size=256M\ninnodb_flush_log_at_trx_commit=2\nlog_error={log}\npid-file={pid}\n\n[client]\nport={port}\ndefault-character-set=utf8mb3\n",
-            base = l.mariadb_dir().display(),
-            data = l.db_data().display(),
+            // Barres obliques : dans un fichier d'options MariaDB, « \b », « \t », « \n »… sont des échappements
+            // (constaté le 2026-11-01 : « …\HomeCraftTests\bc\UserData » devenait « …HomeCraftTests<retour arrière>c »).
+            base = Layout::conf_path(&l.mariadb_dir()),
+            data = Layout::conf_path(&l.db_data()),
             port = MARIADB_PORT,
-            log = l.logs().join("mariadb-error.log").display(),
-            pid = l.db_data().join("mariadb.pid").display(),
+            log = Layout::conf_path(&l.logs().join("mariadb-error.log")),
+            pid = Layout::conf_path(&l.db_data().join("mariadb.pid")),
         );
         std::fs::write(self.ini_path(), ini).map_err(|e| e.to_string())
     }
