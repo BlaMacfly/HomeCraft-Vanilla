@@ -51,6 +51,7 @@ pub const BOT_OPTIONS: &[Opt] = &[
     Opt { key: "AiPlayerbot.AutoLearnQuestSpells", group: "Comportement des bots", label: "Les bots apprennent les sorts de quête", help: "", kind: ON_OFF, default: "0" },
     Opt { key: "AiPlayerbot.EnableGreet", group: "Comportement des bots", label: "Les bots saluent", help: "", kind: ON_OFF, default: "1" },
     Opt { key: "AiPlayerbot.RandomGearLoweringChance", group: "Comportement des bots", label: "Probabilité d'équipement moins bon", help: "0.15 = 15 % d'objets en dessous du niveau optimal.", kind: Kind::Float { min: 0.0, max: 1.0 }, default: "0.15" },
+    Opt { key: "AiPlayerbot.LevelCheck", group: "Comportement des bots", label: "Écart de niveau maximal pour obéir à un joueur", help: "Un bot aléatoire refuse les ordres et les discussions (IA comprise : « You are too low level ») d'un joueur dont le niveau est inférieur au sien de plus de cet écart. 70 = jamais de refus. (HomeCraft : 70 ; module : 30)", kind: Kind::Int { min: 0, max: 70 }, default: "70" },
     Opt { key: "AiPlayerbot.BotAutologin", group: "Comportement des bots", label: "Connecter vos autres personnages comme bots", help: "À votre connexion, les autres personnages de votre compte se connectent en bots (commandes /w).", kind: ON_OFF, default: "0" },
 ];
 
@@ -137,6 +138,7 @@ pub const WORLD_OPTIONS: &[Opt] = &[
     Opt { key: "GM.Visible", group: "Maître de jeu (compte GM)", label: "Visibilité du MJ à la connexion", help: "", kind: Kind::Choice(&[("0", "Invisible"), ("1", "Visible"), ("2", "Dernier état enregistré")]), default: "2" },
     Opt { key: "GM.AcceptTickets", group: "Maître de jeu (compte GM)", label: "Accepter les tickets à la connexion", help: "", kind: Kind::Choice(&[("0", "Non"), ("1", "Oui"), ("2", "Dernier état enregistré")]), default: "2" },
     Opt { key: "GM.Chat", group: "Maître de jeu (compte GM)", label: "Badge MJ dans le chat", help: "", kind: Kind::Choice(&[("0", "Non"), ("1", "Oui"), ("2", "Dernier état enregistré")]), default: "2" },
+    Opt { key: "GM.WhisperingTo", group: "Maître de jeu (compte GM)", label: "Accepter les chuchotements à la connexion", help: "Un personnage d'un compte MJ (niveau 2 ou 3) qui n'accepte pas les chuchotements ne reçoit pas les réponses chuchotées des bots (ordres, IA comprise). « Activé » conseillé ; dans le jeu : .whispers on / off. (HomeCraft : activé ; CMaNGOS : dernier état enregistré, désactivé pour un nouveau personnage)", kind: Kind::Choice(&[("0", "Désactivé"), ("1", "Activé"), ("2", "Dernier état enregistré")]), default: "1" },
     Opt { key: "GM.StartLevel", group: "Maître de jeu (compte GM)", label: "Niveau des nouveaux personnages MJ", help: "", kind: Kind::Int { min: 1, max: 70 }, default: "1" },
     // ---- Technique
     Opt { key: "Visibility.Distance.Continents", group: "Technique", label: "Distance d'affichage en extérieur", help: "En mètres (45 à 333). Plus grand = plus de charge.", kind: Kind::Int { min: 45, max: 333 }, default: "100" },
@@ -185,7 +187,11 @@ mod tests {
         for (file, opts) in [("mangosd.conf.dist", super::WORLD_OPTIONS), ("aiplayerbot.conf.dist", super::BOT_OPTIONS)] {
             let Ok(tpl) = std::fs::read_to_string(root.join(file)) else { continue };
             for o in opts.iter().filter(|o| !o.key.starts_with("HomeCraft.")) {
-                let found = tpl.lines().any(|l| l.starts_with(o.key) && l[o.key.len()..].trim_start().starts_with('='));
+                // Clé active ou seulement commentée dans le modèle (« # clé = défaut ») : ajoutée en fin de fichier.
+                let found = tpl.lines().any(|l| {
+                    let l = l.strip_prefix("# ").unwrap_or(l);
+                    l.starts_with(o.key) && l[o.key.len()..].trim_start().starts_with('=')
+                });
                 assert!(found, "clé {} absente de {file}", o.key);
             }
         }

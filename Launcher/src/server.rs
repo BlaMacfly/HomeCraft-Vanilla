@@ -125,7 +125,8 @@ pub fn generate_configs(layout: &Layout, db: &MariaDb, settings: &Settings) -> R
     let mut b = read_template(layout, "aiplayerbot")?;
     for opt in crate::conf_catalog::BOT_OPTIONS.iter() {
         let v = crate::conf_catalog::value(&settings.conf, opt);
-        set_conf_value(&mut b, opt.key, &crate::conf_catalog::conf_value(opt, v))?;
+        // Certaines clés ne sont que commentées dans le modèle (AiPlayerbot.LevelCheck) : ajoutées en fin de fichier.
+        set_or_append(&mut b, opt.key, &crate::conf_catalog::conf_value(opt, v));
     }
     if !settings.partybots_enabled {
         set_conf_value(&mut b, "AiPlayerbot.Enabled", "0")?;

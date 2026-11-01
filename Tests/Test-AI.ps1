@@ -31,9 +31,23 @@ Add-Type -AssemblyName System.Security
 $results = [ordered]@{}
 function Step { param([string]$m) Write-Host "[$(Get-Date -Format HH:mm:ss)] $m" }
 function Record { param([string]$Name, [bool]$Ok) $script:results[$Name] = $Ok; Step ("   {0} {1}" -f $(if ($Ok) { 'OK' } else { 'ÉCHEC' }), $Name) }
-function Sql { param($q) "$(Invoke-Sql -AsRoot -Query $q)".Trim() }
+# Requête SQL (root, lecture) : sortie et erreurs du client mariadb complètes (sous PowerShell 5.1, Invoke-Sql ne
+# remonterait que la première ligne d'erreur, par exemple « -------------- »).
+function Sql { param($q)
+    $cli = Join-Path $Root 'Server\Database\mariadb\bin\mariadb.exe'
+    $env:MYSQL_PWD = (Get-DbCredentials).rootPassword
+    try {
+        $err = Join-Path $env:TEMP "hc-sql-$PID.err"
+        $o = @(cmd /c "`"$cli`" --host=127.0.0.1 --port=3317 --protocol=TCP --user=root --batch --skip-column-names --execute=`"$q`" 2>`"$err`"")
+        if ($LASTEXITCODE -ne 0) { throw "SQL : $((Get-Content $err -ErrorAction SilentlyContinue) -join ' ')" }
+    } finally { Remove-Item Env:MYSQL_PWD; Remove-Item $err -ErrorAction SilentlyContinue }
+    ($o -join "`n").Trim()
+}
 function Start-Launcher { param([string[]]$Extra = @(), [string]$Until, [int]$TimeoutSec = 900)
     $mark = if (Test-Path $log) { @(Get-Content $log).Count } else { 0 }
+    # Racine forcée : un HOMECRAFT_BC_ROOT hérité de la session ferait piloter une AUTRE installation au launcher
+    # (incident du 2026-11-01 : l'installation de l'utilisateur a été démarrée par un test).
+    $env:HOMECRAFT_BC_ROOT = $Root
     $script:launcher = Start-Process -FilePath $exe -ArgumentList (@('--start') + $Extra + @('--quit-after', 7200)) -WorkingDirectory $Root -PassThru
     $sw = [Diagnostics.Stopwatch]::StartNew()
     while ($sw.Elapsed.TotalSeconds -lt $TimeoutSec -and -not $script:launcher.HasExited) {
@@ -77,11 +91,16 @@ if ($Mock) {
     $providerUrl = 'http://127.0.0.1:18234/v1'
     $env:HC_MOCK_KEY = $fakeKey
     $mockLog = Join-Path $work 'fournisseur-simule.log'
-    $script:mockP = Start-Process -FilePath powershell.exe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + (Join-Path $PSScriptRoot 'Mock-LlmProvider.ps1') + '"'), '-Log', ('"' + $mockLog + '"')) -WindowStyle Hidden -PassThru
+    $script:mockP = Start-Process -FilePath powershell.exe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + (Join-Path $PSScriptRoot 'Mock-LlmProvider.ps1') + '"'), '-Log', ('"' + $mockLog + '"')) -WindowStyle Hidden -PassThru -RedirectStandardError (Join-Path $work 'fournisseur-simule.err') -RedirectStandardOutput (Join-Path $work 'fournisseur-simule.out')
     Remove-Item Env:HC_MOCK_KEY
-    Start-Sleep 3
     Step "0. fournisseur SIMULÉ ($providerUrl)"
-    $models = (Invoke-RestMethod -Uri "$providerUrl/models" -TimeoutSec 10).data.id
+    $models = $null
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    while (-not $models -and $sw.Elapsed.TotalSeconds -lt 30 -and -not $script:mockP.HasExited) {
+        Start-Sleep 1
+        try { $models = (Invoke-RestMethod -Uri "$providerUrl/models" -TimeoutSec 5).data.id } catch { }
+    }
+    if (-not $models) { Get-Content (Join-Path $work 'fournisseur-simule.err') -ErrorAction SilentlyContinue | ForEach-Object { Step "   $_" } }
     Record "0. fournisseur simulé répond et propose $Model" ($models -contains $Model)
 } else {
     Step "0. LM Studio et modèle $Model"
@@ -101,7 +120,7 @@ $unauth = try { Invoke-WebRequest -Uri 'http://127.0.0.1:15912/homecraft/generat
 Record '1c. pont : santé OK, demande sans jeton local refusée (401)' ($health -eq $true -and $unauth -eq 401)
 
 # ---- 2. Un joueur chuchote à un bot connecté ; réponse générée par le modèle
-$bot = Sql "SELECT c.name FROM tbctbccharacters.characters c JOIN tbctbcrealmd.account a ON a.id=c.account WHERE a.username LIKE 'RNDBOT%' AND c.online=1 AND c.race IN (1,3,4,7,11) ORDER BY c.level DESC LIMIT 1"
+$bot = Sql "SELECT c.name FROM tbccharacters.characters c JOIN tbcrealmd.account a ON a.id=c.account WHERE a.username LIKE 'RNDBOT%' AND c.online=1 AND c.race IN (1,3,4,7,11) ORDER BY c.level DESC LIMIT 1"
 Step "2. $char chuchote à $bot (après .appear pour être à côté)"
 $c = Start-Process -FilePath $wc -ArgumentList @('--account', $acct, '--password-env', 'HC_TEST_PASS', '--char', $char, '--say', ".appear $bot", '--whisper', $bot, 'Salut ! Tu veux bien me suivre, s''il te plaît ?', '--expect-reply-from', $bot, '--stay', '180') -NoNewWindow -PassThru -RedirectStandardOutput (Join-Path $work 'client-ia.log') -RedirectStandardError (Join-Path $work 'client-ia.err')
 $null = $c.Handle
@@ -127,7 +146,7 @@ Step "3. repli : fournisseur injoignable (port fermé)"
 Write-AiSettings 'http://127.0.0.1:9/v1'
 $ok = Start-Launcher -Until 'monde opérationnel'
 Start-Sleep 5
-$bot = Sql "SELECT c.name FROM tbctbccharacters.characters c JOIN tbctbcrealmd.account a ON a.id=c.account WHERE a.username LIKE 'RNDBOT%' AND c.online=1 AND c.race IN (1,3,4,7,11) ORDER BY c.level DESC LIMIT 1"
+$bot = Sql "SELECT c.name FROM tbccharacters.characters c JOIN tbcrealmd.account a ON a.id=c.account WHERE a.username LIKE 'RNDBOT%' AND c.online=1 AND c.race IN (1,3,4,7,11) ORDER BY c.level DESC LIMIT 1"
 # Premier chuchotement : la génération échoue (le pont répond 502), le module bascule ; second : réponse classique.
 $c1 = Start-Process -FilePath $wc -ArgumentList @('--account', $acct, '--password-env', 'HC_TEST_PASS', '--char', $char, '--whisper', $bot, 'Bonjour !', '--stay', '25') -NoNewWindow -PassThru -RedirectStandardOutput (Join-Path $work 'client-repli1.log') -RedirectStandardError (Join-Path $work 'client-repli1.err')
 $null = $c1.Handle

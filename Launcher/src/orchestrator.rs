@@ -1512,43 +1512,50 @@ impl Orchestrator {
     }
 
     /// Création par la console du serveur, puis contrôle en base : le journal ne dit « créé » que si le compte existe
-    /// vraiment (la console ne renvoie pas de code d'erreur).
+    /// vraiment avec le niveau MJ et l'extension demandés. La console traite les commandes de façon asynchrone :
+    /// « account set gmlevel / addon » envoyées juste après « account create » arrivaient parfois avant que le compte
+    /// existe (« Compte inexistant », constaté le 2026-11-01) ; elles ne partent donc qu'une fois le compte en base.
     fn create_account(&mut self, user: &str, pass: &str, gm: u8) {
         let upper = user.to_ascii_uppercase().replace('\'', "");
-        let exists = |o: &Orchestrator| -> Option<bool> {
+        // (niveau MJ, extension) du compte, None s'il n'existe pas (ou base injoignable)
+        let state = |o: &Orchestrator| -> Option<(u8, u8)> {
             let mut c = o.db.as_ref()?.root_conn().ok()?;
             use mysql::prelude::Queryable;
-            c.query_first::<u64, _>(format!("SELECT COUNT(*) FROM {DB_REALMD}.account WHERE UPPER(username)='{upper}'")).ok().flatten().map(|n| n > 0)
+            c.query_first::<(u8, u8), _>(format!("SELECT gmlevel, expansion FROM {DB_REALMD}.account WHERE UPPER(username)='{upper}'")).ok().flatten()
+        };
+        let wait_for = |o: &Orchestrator, ok: &dyn Fn(Option<(u8, u8)>) -> bool| -> bool {
+            for _ in 0..40 {
+                if ok(state(o)) {
+                    return true;
+                }
+                std::thread::sleep(Duration::from_millis(250));
+            }
+            false
         };
         if self.mangosd.is_none() {
             self.log(tr!(ACC_NEED_SERVER));
             self.log(format!("création du compte impossible : {upper}"));
             return;
         }
-        if exists(self) == Some(true) {
+        if state(self).is_some() {
             self.log(format!("compte {upper} : existe déjà, non recréé"));
             self.shared.lock().unwrap().notice = Some(format!("{upper} : existe déjà"));
             return;
         }
         self.console_shown(&format!("account create {user} {pass}"), &format!("account create {user} ********"));
-        std::thread::sleep(Duration::from_millis(400));
+        if !wait_for(self, &|s| s.is_some()) {
+            self.log(format!("création du compte impossible : {upper} (voir la sortie de la console)"));
+            self.refresh_accounts();
+            return;
+        }
         self.console(&format!("account set gmlevel {user} {gm}"));
-        std::thread::sleep(Duration::from_millis(400));
         // Extension du compte : 1 = The Burning Crusade (0 = classique). Sans elle, pas de races ni de zones BC.
         self.console(&format!("account set addon {user} 1"));
-        // La console est asynchrone : le compte apparaît en base peu après.
-        let mut created = false;
-        for _ in 0..20 {
-            std::thread::sleep(Duration::from_millis(300));
-            if exists(self) == Some(true) {
-                created = true;
-                break;
-            }
-        }
-        if created {
+        if wait_for(self, &|s| s == Some((gm, 1))) {
             self.log(format!("compte {upper} créé (niveau GM {gm}, extension TBC)"));
         } else {
-            self.log(format!("création du compte impossible : {upper} (voir la sortie de la console)"));
+            let st = state(self);
+            self.log(format!("création du compte impossible : {upper} créé mais niveau MJ / extension non appliqués ({st:?}, attendu ({gm}, 1))"));
         }
         self.refresh_accounts();
     }

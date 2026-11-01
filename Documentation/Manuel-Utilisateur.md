@@ -288,7 +288,7 @@ Cet onglet règle le module playerbots. Les réglages enregistrés (« Enregistr
 |---|---|
 | Bots aléatoires (peuplement du monde) | activation, nombre minimal et maximal, connexion de tous les bots au démarrage, niveaux minimal et maximal, part au niveau maximal, guildes de bots et leur nombre, suppression de tous les bots au prochain démarrage |
 | Champs de bataille et donjons | bots dans les champs de bataille et arènes, bots qui lancent eux-mêmes des champs de bataille, recherche de groupe |
-| Comportement des bots | équipement du butin, apprentissage des sorts des maîtres et de quête, salutations, équipement moins bon, connexion de vos autres personnages comme bots |
+| Comportement des bots | équipement du butin, apprentissage des sorts des maîtres et de quête, salutations, équipement moins bon, **écart de niveau maximal pour obéir à un joueur** (70 chez HomeCraft : un bot ne refuse plus un joueur de bas niveau ; le module refuse au-delà de 30 niveaux d'écart, « You are too low level »), connexion de vos autres personnages comme bots |
 
 Chaque réglage montre sa **valeur par défaut** (« Défaut »), la mention « modifié » quand vous l'avez changé, et une aide au survol. L'onglet rappelle aussi les commandes `.bot` et les ordres du §10.
 
@@ -338,7 +338,7 @@ Les réglages les plus utiles du serveur de jeu, regroupés par thème, chacun a
 | Arènes et champs de bataille | distribution des points d'arène, intervalle, maximum et départ des points d'honneur et d'arène, malus de déserteur, annonces |
 | Factions et social | **Alliance et Horde sur le même compte**, chat, canaux, groupes, guildes, hôtel des ventes, courrier, `/qui` et amis entre factions |
 | Sessions | multiboxing, sessions par compte, pas de déconnexion pour inactivité (§11) |
-| Maître de jeu (compte GM) | mode MJ à la connexion (« Désactivé » conseillé), visibilité, tickets, badge, niveau des personnages MJ |
+| Maître de jeu (compte GM) | mode MJ à la connexion (« Désactivé » conseillé), visibilité, tickets, badge, **accepter les chuchotements à la connexion** (activé chez HomeCraft : sans cela, un personnage MJ ne reçoit pas les réponses chuchotées des bots), niveau des personnages MJ |
 | Technique | distances d'affichage, intervalle de sauvegarde des personnages, déchargement des instances, annonce des événements |
 
 **Solo confortable** : raid sans groupe de raid = oui ; Alliance et Horde sur le même compte = oui ; gain de réputation 2 ; points de vie des élites 0,7 à 0,8 avec peu de compagnons ; mode MJ à la connexion = Désactivé.
@@ -546,6 +546,10 @@ Dans le jeu, avec un compte GM 3 : `.gm on` / `.gm off`, `.levelup 5`, `.modify 
 **« Vous n'avez pas la permission »** : niveau GM insuffisant (2 ou 3) ; corrigez dans Comptes puis reconnectez-vous. Pour `.bot`, vérifiez « Activer le module PlayerBots ».
 
 **Aucun bot dans le monde** : « Activer le module PlayerBots » et « Activer les bots aléatoires » cochés, nombre de bots supérieur à 0, réglages **enregistrés** puis serveur redémarré, premier démarrage allé à son terme.
+
+**Les bots ne me répondent pas en chuchotant (compte MJ)** : un personnage MJ peut refuser les chuchotements ; réglage « Accepter les chuchotements à la connexion » (Monde > Maître de jeu, activé par défaut), ou dans le jeu `.whispers on`.
+
+**Un bot répond « You are too low level »** : réglage « Écart de niveau maximal pour obéir à un joueur » (PlayerBots), 70 par défaut chez HomeCraft.
 
 **Les bots ne répondent pas avec l'IA** : « Tester » dans la section IA ; vérifiez que le modèle est chargé (LM Studio / Ollama) ou que la clé est valide ; regardez `Logs\ai-bridge.log` (échecs et durées). Parlez à un bot de votre faction. En cas d'échec, les bots répondent de façon classique pendant une minute : c'est voulu. Après avoir activé l'IA pour la première fois, redémarrez le serveur.
 

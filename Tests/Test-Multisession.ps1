@@ -29,7 +29,18 @@ New-Item -ItemType Directory -Force $out | Out-Null
 $results = [ordered]@{}
 function Record { param([string]$Name, [bool]$Ok) $script:results[$Name] = $Ok; Step ("   {0} {1}" -f $(if ($Ok) { 'OK' } else { 'ÉCHEC' }), $Name) }
 function Step { param([string]$m) Write-Host "[$(Get-Date -Format HH:mm:ss)] $m" }
-function Sql { param($q) "$(Invoke-Sql -AsRoot -Query $q)".Trim() }
+# Requête SQL (root, lecture) : sortie et erreurs du client mariadb complètes (sous PowerShell 5.1, Invoke-Sql ne
+# remonterait que la première ligne d'erreur, par exemple « -------------- »).
+function Sql { param($q)
+    $cli = Join-Path $Root 'Server\Database\mariadb\bin\mariadb.exe'
+    $env:MYSQL_PWD = (Get-DbCredentials).rootPassword
+    try {
+        $err = Join-Path $env:TEMP "hc-sql-$PID.err"
+        $o = @(cmd /c "`"$cli`" --host=127.0.0.1 --port=3317 --protocol=TCP --user=root --batch --skip-column-names --execute=`"$q`" 2>`"$err`"")
+        if ($LASTEXITCODE -ne 0) { throw "SQL : $((Get-Content $err -ErrorAction SilentlyContinue) -join ' ')" }
+    } finally { Remove-Item Env:MYSQL_PWD; Remove-Item $err -ErrorAction SilentlyContinue }
+    ($o -join "`n").Trim()
+}
 
 # Mot de passe du compte de test : aléatoire, transmis aux clients par l'environnement, jamais affiché.
 # Compte et personnages propres à ce passage (noms de personnages uniques sur le royaume, lettres seulement).
@@ -40,6 +51,9 @@ $env:HC_TEST_PASS = -join ((48..57) + (65..90) + (97..122) | Get-Random -Count 1
 
 function Start-Launcher { param([string[]]$Extra = @(), [string]$Until, [int]$TimeoutSec = 1800)
     $mark = if (Test-Path $log) { @(Get-Content $log).Count } else { 0 }
+    # Racine forcée : un HOMECRAFT_BC_ROOT hérité de la session ferait piloter une AUTRE installation au launcher
+    # (incident du 2026-11-01 : l'installation de l'utilisateur a été démarrée par un test).
+    $env:HOMECRAFT_BC_ROOT = $Root
     $script:launcher = Start-Process -FilePath $exe -ArgumentList (@('--start') + $Extra + @('--quit-after', 14400)) -WorkingDirectory $Root -PassThru
     $sw = [Diagnostics.Stopwatch]::StartNew()
     while ($sw.Elapsed.TotalSeconds -lt $TimeoutSec -and -not $script:launcher.HasExited) {

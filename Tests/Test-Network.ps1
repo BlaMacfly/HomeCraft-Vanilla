@@ -34,6 +34,9 @@ function Step { param([string]$m) Write-Host "[$(Get-Date -Format HH:mm:ss)] $m"
 function Record { param([string]$Name, [bool]$Ok) $script:results[$Name] = $Ok; Step ("   {0} {1}" -f $(if ($Ok) { 'OK' } else { 'ÉCHEC' }), $Name) }
 $script:launchers = @()
 function Start-L { param([string]$Root, [string[]]$LArgs)
+    # Racine forcée : un HOMECRAFT_BC_ROOT hérité de la session ferait piloter une AUTRE installation au launcher
+    # (incident du 2026-11-01 : l'installation de l'utilisateur a été démarrée par un test).
+    $env:HOMECRAFT_BC_ROOT = $Root
     $p = Start-Process -FilePath (Join-Path $Root $exeName) -ArgumentList ($LArgs + @('--quit-after', 3600)) -WorkingDirectory $Root -PassThru
     $script:launchers += $p
     $p
