@@ -128,6 +128,10 @@ pub const WORLD_OPTIONS: &[Opt] = &[
     Opt { key: "AllowTwoSide.Interaction.Mail", group: "Factions et social", label: "Courrier entre factions", help: "", kind: ON_OFF, default: "0" },
     Opt { key: "AllowTwoSide.WhoList", group: "Factions et social", label: "/qui commun aux deux factions", help: "", kind: ON_OFF, default: "0" },
     Opt { key: "AllowTwoSide.AddFriend", group: "Factions et social", label: "Amis de l'autre faction", help: "", kind: ON_OFF, default: "0" },
+    // ---- Sessions (options ajoutées par Build/cmangos-patches/homecraft.patch, absentes du modèle CMaNGOS)
+    Opt { key: "HomeCraft.DisableAfkKick", group: "Sessions", label: "Pas de déconnexion pour inactivité", help: "Un personnage absent (AFK) n'est plus renvoyé à la sélection des personnages au bout de 15 minutes. Une connexion réellement perdue est toujours détectée et nettoyée. (HomeCraft : activé ; CMaNGOS : désactivé)", kind: ON_OFF, default: "1" },
+    Opt { key: "HomeCraft.AllowMultipleSessionsPerAccount", group: "Sessions", label: "Plusieurs personnages d'un même compte en même temps (multiboxing)", help: "Ouvrez plusieurs fois le jeu et connectez un personnage différent du même compte dans chacun. Sans cette option, la connexion d'un deuxième client déconnecte le premier. (HomeCraft : activé)", kind: ON_OFF, default: "1" },
+    Opt { key: "HomeCraft.MaxSessionsPerAccount", group: "Sessions", label: "Sessions simultanées par compte", help: "Nombre maximal de clients connectés en même temps sur un même compte (1 à 10).", kind: Kind::Int { min: 1, max: 10 }, default: "4" },
     // ---- Maître de jeu
     Opt { key: "GM.LoginState", group: "Maître de jeu (compte GM)", label: "Mode MJ à la connexion", help: "« Désactivé » conseillé pour jouer normalement : les commandes restent disponibles, le mode MJ s'active avec .gm on.", kind: Kind::Choice(&[("0", "Désactivé"), ("1", "Activé"), ("2", "Dernier état enregistré")]), default: "2" },
     Opt { key: "GM.Visible", group: "Maître de jeu (compte GM)", label: "Visibilité du MJ à la connexion", help: "", kind: Kind::Choice(&[("0", "Invisible"), ("1", "Visible"), ("2", "Dernier état enregistré")]), default: "2" },
@@ -171,13 +175,16 @@ pub fn conf_value(opt: &Opt, v: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    /// Chaque clé du catalogue existe dans le modèle correspondant du build figé (sinon generate_configs échouerait).
+    /// Chaque clé du catalogue existe dans le modèle correspondant du build (sinon generate_configs échouerait), sauf
+    /// les options HomeCraft.* du correctif du core, ajoutées en fin de fichier. Installation lue : HOMECRAFT_BC_ROOT,
+    /// sinon le dossier parent de Launcher/ (test sauté si le serveur n'y est pas, cas d'un worktree git).
     #[test]
     fn keys_exist_in_templates() {
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("Server").join("mangos-tbc");
+        let base = std::env::var("HOMECRAFT_BC_ROOT").map(std::path::PathBuf::from).unwrap_or_else(|_| std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(".."));
+        let root = base.join("Server").join("mangos-tbc");
         for (file, opts) in [("mangosd.conf.dist", super::WORLD_OPTIONS), ("aiplayerbot.conf.dist", super::BOT_OPTIONS)] {
             let Ok(tpl) = std::fs::read_to_string(root.join(file)) else { continue };
-            for o in opts {
+            for o in opts.iter().filter(|o| !o.key.starts_with("HomeCraft.")) {
                 let found = tpl.lines().any(|l| l.starts_with(o.key) && l[o.key.len()..].trim_start().starts_with('='));
                 assert!(found, "clé {} absente de {file}", o.key);
             }

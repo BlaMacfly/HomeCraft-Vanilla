@@ -35,6 +35,14 @@ fn set_conf_value(lines: &mut [String], key: &str, value: &str) -> Result<(), St
     Err(format!("clé absente du modèle CMaNGOS : {key}"))
 }
 
+/// Clé du modèle remplacée, ou ajoutée en fin de fichier si le modèle ne la contient pas (options HomeCraft, clés
+/// commentées du modèle).
+fn set_or_append(lines: &mut Vec<String>, key: &str, value: &str) {
+    if set_conf_value(lines, key, value).is_err() {
+        lines.push(format!("{key} = {value}"));
+    }
+}
+
 fn db_info(creds: &crate::credentials::DbCredentials, db: &str) -> String {
     format!("\"127.0.0.1;{MARIADB_PORT};{};{};{db}\"", creds.user, creds.password)
 }
@@ -104,7 +112,12 @@ pub fn generate_configs(layout: &Layout, db: &MariaDb, settings: &Settings) -> R
     // Réglages de l'onglet Monde : valeurs du catalogue (défaut = modèle, surcharges de l'utilisateur).
     for opt in crate::conf_catalog::WORLD_OPTIONS.iter() {
         let v = crate::conf_catalog::value(&settings.conf, opt);
-        set_conf_value(&mut m, opt.key, &crate::conf_catalog::conf_value(opt, v))?;
+        // Options ajoutées par Build/cmangos-patches/homecraft.patch (absentes du modèle CMaNGOS) : en fin de fichier.
+        if opt.key.starts_with("HomeCraft.") {
+            set_or_append(&mut m, opt.key, &crate::conf_catalog::conf_value(opt, v));
+        } else {
+            set_conf_value(&mut m, opt.key, &crate::conf_catalog::conf_value(opt, v))?;
+        }
     }
     write_conf(layout, "mangosd", &m)?;
 
@@ -120,12 +133,17 @@ pub fn generate_configs(layout: &Layout, db: &MariaDb, settings: &Settings) -> R
     // Comptes de bots aléatoires : 10 personnages au plus par compte ; un compte pour 9 bots (marge).
     let max_bots: u32 = crate::conf_catalog::bot_value(&settings.conf, "AiPlayerbot.MaxRandomBots").parse().unwrap_or(50);
     set_conf_value(&mut b, "AiPlayerbot.RandomBotAccountCount", &max_bots.div_ceil(9).max(1).to_string())?;
+    // Discussion par modèle de langage : désactivée (le module l'active par défaut vers un service local inexistant),
+    // ou par le pont IA local du launcher (onglet PlayerBots) ; le module ne connaît jamais l'adresse ni la clé du
+    // fournisseur, seulement le pont et son jeton local.
+    for (k, v) in crate::ai_bridge::conf_values(layout) {
+        set_or_append(&mut b, k, &v);
+    }
     write_conf(layout, "aiplayerbot", &b)?;
-    // Le module ne lit PAS l'option -p de mangosd (Main.cpp l'affecte à _PLAYERBOT_CONFIG, mais PlayerbotAIConfig lit
-    // la constante _D_AIPLAYERBOT_CONFIG = "aiplayerbot.conf", relative au dossier courant) : sans cette copie dans
-    // Server/mangos-tbc, « AI Playerbot is Disabled. Unable to open configuration file » (constaté le 2026-10-17).
-    // Fichier généré, exclu du manifeste des fichiers gérés.
-    std::fs::write(layout.server_bin().join("aiplayerbot.conf"), b.join("\n") + "\n").map_err(|e| format!("aiplayerbot.conf : {e}"))?;
+    // Le build officiel ne lisait pas l'option -p de mangosd (PlayerbotAIConfig lisait la constante relative au dossier
+    // courant) : une copie était écrite dans Server/mangos-tbc. Le core compilé par HomeCraft (homecraft.patch, Main.cpp)
+    // lit bien -p : l'ancienne copie, qui contiendrait un jeton périmé, est supprimée.
+    let _ = std::fs::remove_file(layout.server_bin().join("aiplayerbot.conf"));
 
     // ahbot.conf : AHBot intégré (tous les hôtels des ventes). Désactivé = probabilités de vente/achat à 0.
     let mut a = read_template(layout, "ahbot")?;

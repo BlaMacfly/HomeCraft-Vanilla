@@ -183,16 +183,138 @@ pub fn inspect(dir: &Path) -> ClientInfo {
     ClientInfo { dir: dir.to_path_buf(), exe_present, version, missing_mpq }
 }
 
-pub fn launch(dir: &Path) -> Result<Child, String> {
-    Command::new(dir.join("WoW.exe"))
-        .current_dir(dir)
-        .creation_flags(CREATE_NO_WINDOW)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|e| format!("WoW.exe : {e}"))
+/// Préremplissage de la connexion par un profil.
+pub struct Prefill {
+    pub account: String,
+    /// En clair en mémoire seulement le temps du lancement
+    pub password: Option<String>,
+    /// Position du personnage préféré dans la liste du serveur (personnages du compte triés par guid), s'il existe
+    pub character_index: Option<u32>,
+    pub extra_args: Vec<String>,
 }
+
+/// Comment le préremplissage a été appliqué (journalisé sans aucun secret).
+#[derive(Debug, PartialEq)]
+pub enum PrefillMode {
+    None,
+    /// `SET accountName` (et `lastCharacterIndex`) dans Config.wtf ; mot de passe saisi dans la fenêtre du client
+    Config { password_typed: bool, character: bool },
+}
+
+/// Lance le client, avec le préremplissage d'un profil le cas échéant. Le client 2.4.3 n'a aucun moyen officiel de
+/// recevoir un mot de passe ; il a en revanche deux variables de Config.wtf (relevées dans Wow.exe 8606) :
+/// - `accountName` : nom de compte mémorisé (case « Mémoriser le nom de compte »), le champ mot de passe a alors le
+///   focus à l'écran de connexion ;
+/// - `lastCharacterIndex` : personnage présélectionné à l'écran des personnages (position dans la liste du serveur).
+/// Le mot de passe enregistré est saisi dans la fenêtre du client lancé (dernier recours : messages clavier adressés à
+/// cette seule fenêtre, jamais au bureau). `realmName` (écrit par `configure`) évite l'écran de choix du royaume.
+pub fn launch_with(dir: &Path, prefill: Option<&Prefill>) -> Result<(Child, PrefillMode), String> {
+    let mut cmd = Command::new(dir.join("WoW.exe"));
+    cmd.current_dir(dir).creation_flags(CREATE_NO_WINDOW).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    let mut mode = PrefillMode::None;
+    let mut type_password: Option<String> = None;
+    if let Some(p) = prefill.filter(|p| !p.account.is_empty()) {
+        cmd.args(&p.extra_args);
+        let mut values = vec![("accountName", p.account.clone())];
+        if let Some(i) = p.character_index {
+            values.push(("lastCharacterIndex", i.to_string()));
+        }
+        set_config_wtf(dir, &values)?;
+        type_password = p.password.clone();
+        mode = PrefillMode::Config { password_typed: type_password.is_some(), character: p.character_index.is_some() };
+    }
+    let child = cmd.spawn().map_err(|e| format!("WoW.exe : {e}"))?;
+    if let Some(pw) = type_password {
+        let pid = child.id();
+        std::thread::spawn(move || type_into_login(pid, &pw));
+    }
+    Ok((child, mode))
+}
+
+/// Remplace ou ajoute des `SET clé "valeur"` dans WTF\Config.wtf.
+fn set_config_wtf(dir: &Path, values: &[(&str, String)]) -> Result<(), String> {
+    let wtf = dir.join("WTF");
+    std::fs::create_dir_all(&wtf).map_err(|e| e.to_string())?;
+    let cfg = wtf.join("Config.wtf");
+    let existing = std::fs::read_to_string(&cfg).unwrap_or_default();
+    std::fs::write(&cfg, merge_config(&existing, values)).map_err(|e| format!("Config.wtf : {e}"))
+}
+
+fn merge_config(existing: &str, values: &[(&str, String)]) -> String {
+    let mut out: Vec<String> = Vec::new();
+    let mut done = vec![false; values.len()];
+    for line in existing.lines() {
+        let key = line.trim().strip_prefix("SET ").and_then(|r| r.split_whitespace().next());
+        match key.and_then(|k| values.iter().position(|(v, _)| v.eq_ignore_ascii_case(k))) {
+            Some(i) => {
+                out.push(format!("SET {} \"{}\"", values[i].0, values[i].1));
+                done[i] = true;
+            }
+            None => out.push(line.to_string()),
+        }
+    }
+    for (i, (k, v)) in values.iter().enumerate() {
+        if !done[i] {
+            out.push(format!("SET {k} \"{v}\""));
+        }
+    }
+    out.join("\r\n") + "\r\n"
+}
+
+/// Fenêtre principale visible d'un processus.
+fn main_window_of(pid: u32) -> Option<windows_sys::Win32::Foundation::HWND> {
+    use windows_sys::Win32::Foundation::{HWND, LPARAM};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{EnumWindows, GetWindowThreadProcessId, IsWindowVisible};
+    struct Search {
+        pid: u32,
+        found: HWND,
+    }
+    unsafe extern "system" fn cb(hwnd: HWND, l: LPARAM) -> i32 {
+        let s = unsafe { &mut *(l as *mut Search) };
+        let mut p = 0u32;
+        unsafe { GetWindowThreadProcessId(hwnd, &mut p) };
+        if p == s.pid && unsafe { IsWindowVisible(hwnd) } != 0 {
+            s.found = hwnd;
+            return 0;
+        }
+        1
+    }
+    let mut s = Search { pid, found: std::ptr::null_mut() };
+    unsafe { EnumWindows(Some(cb), &mut s as *mut Search as LPARAM) };
+    if s.found.is_null() { None } else { Some(s.found) }
+}
+
+/// Saisie du mot de passe dans l'écran de connexion du client lancé par le launcher : attend sa fenêtre (90 s au plus),
+/// laisse l'écran de connexion se charger, puis envoie les caractères et Entrée à cette fenêtre (le champ mot de passe
+/// a le focus quand le nom de compte est mémorisé). Abandon silencieux si le client se ferme.
+fn type_into_login(pid: u32, password: &str) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_CHAR, WM_KEYDOWN, WM_KEYUP};
+    let start = std::time::Instant::now();
+    let hwnd = loop {
+        if let Some(h) = main_window_of(pid) {
+            break h;
+        }
+        if start.elapsed() > std::time::Duration::from_secs(90) {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(500));
+    };
+    std::thread::sleep(std::time::Duration::from_secs(LOGIN_SCREEN_DELAY_SECS));
+    for u in password.encode_utf16() {
+        unsafe { PostMessageW(hwnd, WM_CHAR, u as usize, 1) };
+        std::thread::sleep(std::time::Duration::from_millis(15));
+    }
+    const VK_RETURN: usize = 0x0D;
+    unsafe {
+        PostMessageW(hwnd, WM_KEYDOWN, VK_RETURN, 0x001C_0001);
+        PostMessageW(hwnd, WM_CHAR, VK_RETURN, 0x001C_0001);
+        PostMessageW(hwnd, WM_KEYUP, VK_RETURN, 0xC01C_0001u32 as isize);
+    }
+}
+
+/// Délai entre l'apparition de la fenêtre du client et l'écran de connexion prêt à recevoir la saisie (à confirmer
+/// par Tests\Test-Profiles.ps1 sur le client 2.4.3 ; 8 s suffisaient au 1.12.1).
+pub const LOGIN_SCREEN_DELAY_SECS: u64 = 8;
 
 #[cfg(test)]
 mod tests {
@@ -202,5 +324,12 @@ mod tests {
         assert!(super::is_official_mpq("common.mpq"));
         assert!(!super::is_official_mpq("frFR/patch-frFR-3.MPQ"));
         assert!(!super::is_official_mpq("patch-3.MPQ"));
+    }
+
+    #[test]
+    fn config_prerempli() {
+        let before = "SET locale \"frFR\"\r\nSET accountName \"ANCIEN\"\r\n";
+        let out = super::merge_config(before, &[("accountName", "JOUEUR".into()), ("lastCharacterIndex", "2".into())]);
+        assert_eq!(out, "SET locale \"frFR\"\r\nSET accountName \"JOUEUR\"\r\nSET lastCharacterIndex \"2\"\r\n");
     }
 }
