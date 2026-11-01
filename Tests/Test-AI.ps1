@@ -77,7 +77,7 @@ if ($Mock) {
     $providerUrl = 'http://127.0.0.1:18234/v1'
     $env:HC_MOCK_KEY = $fakeKey
     $mockLog = Join-Path $work 'fournisseur-simule.log'
-    $script:mockP = Start-Process -FilePath powershell.exe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'Mock-LlmProvider.ps1'), '-Log', $mockLog) -WindowStyle Hidden -PassThru
+    $script:mockP = Start-Process -FilePath powershell.exe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + (Join-Path $PSScriptRoot 'Mock-LlmProvider.ps1') + '"'), '-Log', ('"' + $mockLog + '"')) -WindowStyle Hidden -PassThru
     Remove-Item Env:HC_MOCK_KEY
     Start-Sleep 3
     Step "0. fournisseur SIMULÉ ($providerUrl)"

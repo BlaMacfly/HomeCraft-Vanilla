@@ -1,0 +1,30 @@
+[14:31:19] 0. démarrage du serveur de test et création du compte MBOXLDB
+[14:32:05]    OK 0. options écrites (multi-sessions 1, max 4, anti-AFK désactivé 1)
+[14:32:05] 1. deux sessions simultanées (création des personnages Mbldba, Mbldbb)
+[14:33:14]    OK 1. deux personnages du même compte en jeu ensemble (online=2)
+[14:33:14] 2. quatre sessions simultanées
+[14:33:27] 3. cinquième session (au-delà de MaxSessionsPerAccount = 4)
+[14:34:55]    OK 2. quatre personnages du même compte en jeu ensemble (online=4)
+[14:34:55]    OK 3. cinquième session refusée, les quatre autres non déconnectées
+[14:34:55] 4. coupure brutale (processus tué) et reconnexion de Mbldba pendant que Mbldbb joue
+[14:37:15]    OK 4. reconnexion après coupure brutale, autre session non affectée
+[14:37:15] 5. sauvegarde à la déconnexion
+[14:37:20]    OK 5. personnages hors ligne et temps de jeu enregistré pour les 4
+[14:37:20] 6. AFK 17 minutes avec HomeCraft.DisableAfkKick = 1 (attente)
+[14:54:40]    OK 6. AFK 17 min : pas d'expulsion (DisableAfkKick = 1)
+[14:54:45] 7. contrôle : HomeCraft.DisableAfkKick = 0, l'expulsion doit avoir lieu vers 15 min
+[15:10:29]    OK 7. contrôle DisableAfkKick = 0 : expulsé par le serveur (code 5, après 15 min)
+[15:10:34]    OK arrêt sans processus résiduel
+OK       0. options écrites (multi-sessions 1, max 4, anti-AFK désactivé 1)
+OK       1. deux personnages du même compte en jeu ensemble (online=2)
+OK       2. quatre personnages du même compte en jeu ensemble (online=4)
+OK       3. cinquième session refusée, les quatre autres non déconnectées
+OK       4. reconnexion après coupure brutale, autre session non affectée
+OK       5. personnages hors ligne et temps de jeu enregistré pour les 4
+OK       6. AFK 17 min : pas d'expulsion (DisableAfkKick = 1)
+OK       7. contrôle DisableAfkKick = 0 : expulsé par le serveur (code 5, après 15 min)
+OK       arrêt sans processus résiduel
+Journaux des clients : C:\Users\Marty\HomeCraftTests\bc\Logs\multisession
+Multisession : tout est conforme
+
+[exited with code 0]
