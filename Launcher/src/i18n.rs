@@ -330,6 +330,7 @@ pub mod fr {
     pub fn profile_already_running(name: &str) -> String {
         format!("Le profil « {name} » a déjà un client ouvert.")
     }
+    pub const PROFILE_AGREEMENTS: &str = "Le jeu affiche d'abord son contrat de licence ou ses conditions d'utilisation : acceptez-les vous-même dans le jeu (une seule fois). Le mot de passe du profil n'est pas saisi tant qu'ils ne l'ont pas été ; le compte reste prérempli.";
     pub const NET_NOT_GUEST: &str = "Rejoignez d'abord une partie (onglet Multijoueur).";
     pub const NET_GUEST_NO_SERVER: &str = "Vous avez rejoint la partie d'un hôte : votre serveur local ne peut pas démarrer tant que vous n'avez pas quitté cette partie (onglet Multijoueur).";
 }

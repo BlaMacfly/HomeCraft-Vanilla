@@ -1386,12 +1386,16 @@ impl Orchestrator {
                 // Jamais de mot de passe dans le journal : seulement la façon dont la connexion a été préremplie.
                 let how = match &mode {
                     client::PrefillMode::None => String::new(),
-                    client::PrefillMode::Config { password_typed, character } => format!(
-                        ", profil « {label} » : compte prérempli (Config.wtf){}{}",
+                    client::PrefillMode::Config { password_typed, character, agreements_pending } => format!(
+                        ", profil « {label} » : compte prérempli (Config.wtf){}{}{}",
                         if *character { ", personnage présélectionné" } else { "" },
-                        if *password_typed { ", mot de passe saisi dans la fenêtre du client" } else { "" }
+                        if *password_typed { ", mot de passe saisi dans la fenêtre du client" } else { "" },
+                        if *agreements_pending { ", mot de passe NON saisi : contrat de licence ou conditions d'utilisation pas encore acceptés dans le client" } else { "" }
                     ),
                 };
+                if matches!(mode, client::PrefillMode::Config { agreements_pending: true, .. }) {
+                    self.shared.lock().unwrap().notice = Some(tr!(PROFILE_AGREEMENTS).into());
+                }
                 self.log(format!("jeu lancé{}{how}", if guest { " (partie multijoueur de l'hôte)" } else { "" }));
                 self.games.push(GameProc { profile: profile.map(|p| p.id), label, child });
                 self.publish_games();

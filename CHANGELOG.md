@@ -22,6 +22,12 @@ Portage des fonctions de HomeCraft Edition Vanilla 1.0.0 (cahier : `..\HomeCraft
 - **Langue FR/EN** : `tr!`, `i18n_en.rs`, `conf_catalog_en.rs`, sélecteur en tête de Paramètres.
 - **Sécurité** : les mots de passe des commandes de compte sont masqués dans le journal du launcher (avant : `account create
   <compte> <mot de passe>` y était écrit en clair) ; création de compte confirmée en base.
+- **Corrections trouvées par les tests de bout en bout** : création de compte fiable (« account set gmlevel / addon »
+  partaient parfois avant que le compte existe : compte sans extension TBC ni niveau MJ ; désormais envoyés après la
+  création et vérifiés en base) ; `AiPlayerbot.LevelCheck` = 70 (un bot n'oppose plus « You are too low level » à un
+  joueur de bas niveau) ; `GM.WhisperingTo` = 1 (un personnage MJ recevait sans cela aucune réponse chuchotée des bots) ;
+  sortie de mangosd décodée en page OEM (accents) ; profils : mot de passe jamais tapé tant que le contrat de licence
+  du client n'a pas été accepté par le joueur.
 - **Correctif** : `my.ini` écrit avec des barres obliques (un dossier d'installation contenant `\b`, `\t`, `\n`… empêchait
   MariaDB de démarrer).
 - **Tests** : client du protocole 2.4.3 (`Tests/wowclient`), `Test-Multisession`, `Test-Network`, `Test-AI` (avec `-Mock` :

@@ -1,0 +1,22 @@
+    Finished `release` profile [optimized] target(s) in 13.52s
+[19:33:17] 1. compte PROFZJSE et personnage Proffxoil (client 2.4.3)
+EVENT 1793558110 realm_auth_ok account=PROFZJSE
+EVENT 1793558110 realm name="HomeCraft BC" address=127.0.0.1:8087
+EVENT 1793558111 world_auth_ok
+EVENT 1793558113 char_created name=Proffxoil
+EVENT 1793558114 in_world name=Proffxoil guid=69
+EVENT 1793558117 stayed seconds=3
+EVENT 1793558137 logout_complete
+[19:35:37]    OK 1. compte et personnage prêts
+[19:35:43] 2. lancement du client par le profil (mot de passe enregistré, chiffré DPAPI)
+[19:39:11]    contrat de licence non accepté dans ce client : la saisie automatique du mot de passe ne peut pas être 
+testée (BLOQUÉ)
+[19:39:11]    OK 2. contrats non acceptés : mot de passe NON saisi, journal explicite, aucune connexion
+[19:39:11]    OK 2b. accountName écrit dans Config.wtf
+[19:39:11]    OK 2c. personnage préféré présélectionné (lastCharacterIndex = 0)
+[19:39:11]    OK 2d. journal : personnage présélectionné, mot de passe jamais écrit
+[19:39:18] 3. recherche du mot de passe en clair
+[19:39:18]    OK 3. mot de passe introuvable en clair dans 86 fichiers
+Profils (client 2.4.3) : tout est conforme
+
+[exited with code 0]

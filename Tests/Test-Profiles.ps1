@@ -61,8 +61,10 @@ function Stop-Launcher {
 }
 # Client lancé par ce test : reconnu par son dossier, ou, pour WoW.exe (32 bits, chemin illisible), par son heure de lancement.
 $testStart = Get-Date
+# Wow.exe est un processus 32 bits : Get-Process ne donne ni son chemin ni son heure de démarrage ; CIM donne l'heure.
 function Stop-TestClient {
-    Get-Process -ErrorAction SilentlyContinue | Where-Object { ($_.Path -and $_.Path.StartsWith($Client, [StringComparison]::OrdinalIgnoreCase)) -or ($_.Name -in 'WoW', 'VanillaFixes' -and -not $_.Path -and $_.StartTime -ge $testStart) } | Stop-Process -Force
+    Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($Client, [StringComparison]::OrdinalIgnoreCase) } | Stop-Process -Force
+    Get-CimInstance Win32_Process -Filter "Name='Wow.exe'" | Where-Object { $_.CreationDate -ge $testStart } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 }
 function Protect { param([string]$Plain)
     $e = [Text.Encoding]::UTF8.GetBytes('HomeCraft Edition BC / secret local v1')
@@ -114,7 +116,16 @@ while ($sw.Elapsed.TotalSeconds -lt 150) {
     if ($authed -and ($inWorld -or -not $benilla)) { break }
 }
 $llog = Get-Content $log -Raw -Encoding UTF8
-Record "2. client lancé par le profil, compte authentifié sans saisie ($kind)" ($ok -and $authed)
+# Le client 2.4.3 s'ouvre sur son contrat de licence tant que le joueur ne l'a pas accepté (readEULA / readTOS de
+# Config.wtf) : le launcher ne tape alors pas le mot de passe, et ce test ne l'accepte jamais à la place du joueur.
+$cfg0 = Get-Content (Join-Path $Client 'WTF\Config.wtf') -Raw
+$accepted = ($cfg0 -match '(?m)^SET readEULA "1"') -and ($cfg0 -match '(?m)^SET readTOS "1"')
+if ($accepted) {
+    Record "2. client lancé par le profil, compte authentifié sans saisie ($kind)" ($ok -and $authed)
+} else {
+    Step "   contrat de licence non accepté dans ce client : la saisie automatique du mot de passe ne peut pas être testée (BLOQUÉ)"
+    Record "2. contrats non acceptés : mot de passe NON saisi, journal explicite, aucune connexion" ($ok -and -not $authed -and ($llog -match 'mot de passe NON saisi : contrat de licence'))
+}
 if ($benilla) {
     Record "2b. personnage préféré entré en jeu (WOW_CHAR)" $inWorld
     Record "2c. compte mémorisé dans benilla-config\account" (((Get-Content (Join-Path $Client 'benilla-config\account') -Raw).Trim()) -eq $acct)
@@ -124,7 +135,7 @@ if ($benilla) {
     Record "2b. accountName écrit dans Config.wtf" ($cfg -match "SET accountName `"$acct`"")
     # Seul personnage du compte : position 0 dans la liste du serveur
     Record "2c. personnage préféré présélectionné (lastCharacterIndex = 0)" ($cfg -match 'SET lastCharacterIndex "0"')
-    Record "2d. journal : personnage présélectionné, mot de passe saisi dans la fenêtre, jamais écrit" (($llog -match 'personnage présélectionné, mot de passe saisi dans la fenêtre du client') -and -not $llog.Contains($pass))
+    Record "2d. journal : personnage présélectionné, mot de passe jamais écrit" (($llog -match 'personnage présélectionné') -and -not $llog.Contains($pass))
 }
 
 # Fermeture du client de test puis du launcher

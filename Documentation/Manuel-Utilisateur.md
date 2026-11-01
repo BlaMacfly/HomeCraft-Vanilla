@@ -202,6 +202,8 @@ Un **profil** lance le jeu avec votre compte déjà rempli et votre personnage p
 
 Vous validez vous-même l'entrée en jeu (Entrée ou « Entrer dans le monde ») : le client 2.4.3 n'offre pas d'entrée directe sûre.
 
+**Contrat de licence** : tant que vous n'avez pas accepté, dans le jeu, le contrat de licence et les conditions d'utilisation de Blizzard (le client les affiche avant l'écran de connexion et les mémorise ensuite dans `Config.wtf`), le launcher **ne tape pas** le mot de passe : il ne valide jamais ces contrats à votre place. Acceptez-les une fois vous-même ; les lancements suivants seront automatiques. Le compte et le personnage restent préremplis dans tous les cas.
+
 **Plusieurs profils à la fois** : chaque profil ouvre son propre jeu ; c'est la façon la plus simple de jouer plusieurs personnages en même temps (§11).
 
 ## 9. Onglet Comptes
@@ -539,7 +541,7 @@ Dans le jeu, avec un compte GM 3 : `.gm on` / `.gm off`, `.levelup 5`, `.modify 
 
 **Identifiant ou mot de passe refusé** : vérifiez l'absence d'espace ou d'accent ; changez le mot de passe dans Comptes. Avec un profil : modifiez le profil et ressaisissez le mot de passe.
 
-**Le profil n'entre pas le mot de passe** : la saisie se fait quelques secondes après l'apparition de la fenêtre ; ne cliquez pas ailleurs pendant ce temps. Sur un PC lent, l'écran de connexion peut ne pas être prêt à temps : saisissez le mot de passe vous-même, le compte reste prérempli.
+**Le profil n'entre pas le mot de passe** : si le jeu affiche son contrat de licence, acceptez-le vous-même une fois (le launcher le signale et ne tape rien dans cette fenêtre). Sinon : la saisie se fait quelques secondes après l'apparition de la fenêtre ; ne cliquez pas ailleurs pendant ce temps. Sur un PC lent, l'écran de connexion peut ne pas être prêt à temps : saisissez le mot de passe vous-même, le compte reste prérempli.
 
 **Pas de draeneï ni d'elfe de sang à la création** : le compte n'a pas l'extension TBC. Les comptes créés par le launcher l'ont toujours ; pour un compte créé autrement, console : `account set addon <compte> 1`.
 

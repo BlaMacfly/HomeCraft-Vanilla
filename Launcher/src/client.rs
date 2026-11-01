@@ -197,8 +197,24 @@ pub struct Prefill {
 #[derive(Debug, PartialEq)]
 pub enum PrefillMode {
     None,
-    /// `SET accountName` (et `lastCharacterIndex`) dans Config.wtf ; mot de passe saisi dans la fenêtre du client
-    Config { password_typed: bool, character: bool },
+    /// `SET accountName` (et `lastCharacterIndex`) dans Config.wtf ; mot de passe saisi dans la fenêtre du client.
+    /// `agreements_pending` : mot de passe enregistré mais NON saisi, le contrat de licence ou les conditions
+    /// d'utilisation n'ayant pas encore été acceptés dans ce client (fenêtre de contrat au lieu de l'écran de connexion).
+    Config { password_typed: bool, character: bool, agreements_pending: bool },
+}
+
+/// Le joueur a-t-il déjà accepté, dans ce client, le contrat de licence et les conditions d'utilisation ? (variables
+/// `readEULA` et `readTOS` de Config.wtf, écrites par le client lui-même ; relevées dans Wow.exe 8606). Le launcher ne
+/// les écrit jamais : accepter ces contrats revient au joueur.
+pub fn agreements_accepted(dir: &Path) -> bool {
+    let cfg = std::fs::read_to_string(dir.join("WTF").join("Config.wtf")).unwrap_or_default();
+    let set = |key: &str| {
+        cfg.lines().any(|l| {
+            let mut it = l.trim().strip_prefix("SET ").unwrap_or("").splitn(2, char::is_whitespace);
+            it.next().map(|k| k.eq_ignore_ascii_case(key)).unwrap_or(false) && it.next().map(|v| v.trim().trim_matches('"') == "1").unwrap_or(false)
+        })
+    };
+    set("readEULA") && set("readTOS")
 }
 
 /// Lance le client, avec le préremplissage d'un profil le cas échéant. Le client 2.4.3 n'a aucun moyen officiel de
@@ -220,8 +236,11 @@ pub fn launch_with(dir: &Path, prefill: Option<&Prefill>) -> Result<(Child, Pref
             values.push(("lastCharacterIndex", i.to_string()));
         }
         set_config_wtf(dir, &values)?;
-        type_password = p.password.clone();
-        mode = PrefillMode::Config { password_typed: type_password.is_some(), character: p.character_index.is_some() };
+        // Contrats pas encore acceptés : le client s'ouvre sur la fenêtre du contrat, pas sur l'écran de connexion. Les
+        // frappes (et Entrée) n'y sont jamais envoyées : seul le joueur accepte ou refuse.
+        let accepted = agreements_accepted(dir);
+        type_password = if accepted { p.password.clone() } else { None };
+        mode = PrefillMode::Config { password_typed: type_password.is_some(), character: p.character_index.is_some(), agreements_pending: p.password.is_some() && !accepted };
     }
     let child = cmd.spawn().map_err(|e| format!("WoW.exe : {e}"))?;
     if let Some(pw) = type_password {
@@ -324,6 +343,20 @@ mod tests {
         assert!(super::is_official_mpq("common.mpq"));
         assert!(!super::is_official_mpq("frFR/patch-frFR-3.MPQ"));
         assert!(!super::is_official_mpq("patch-3.MPQ"));
+    }
+
+    #[test]
+    fn contrats_acceptes() {
+        let dir = std::env::temp_dir().join(format!("hc-eula-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("WTF")).unwrap();
+        let cfg = dir.join("WTF").join("Config.wtf");
+        std::fs::write(&cfg, "SET locale \"frFR\"\r\n").unwrap();
+        assert!(!super::agreements_accepted(&dir));
+        std::fs::write(&cfg, "SET readEULA \"1\"\r\nSET readTOS \"0\"\r\n").unwrap();
+        assert!(!super::agreements_accepted(&dir));
+        std::fs::write(&cfg, "SET readEULA \"1\"\r\nSET readTOS \"1\"\r\n").unwrap();
+        assert!(super::agreements_accepted(&dir));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
