@@ -30,7 +30,7 @@
   <rect x="630" y="170" width="70" height="80" rx="8" fill="#ddd" stroke="#777"/>
   <text x="665" y="204" text-anchor="middle" font-size="12" font-weight="bold">Box</text>
   <text x="665" y="222" text-anchor="middle" font-size="11">port</text>
-  <text x="665" y="236" text-anchor="middle" font-size="11">11012</text>
+  <text x="665" y="236" text-anchor="middle" font-size="11">11011</text>
   <line x1="600" y1="210" x2="628" y2="210" stroke="#c0504d" stroke-width="3" marker-end="url(#f)"/>
   <line x1="702" y1="210" x2="736" y2="230" stroke="#c0504d" stroke-width="3" marker-end="url(#f)"/>
 
@@ -52,9 +52,9 @@
 
   <!-- Étapes -->
   <rect x="20" y="380" width="920" height="124" rx="10" fill="#fafafa" stroke="#ccc"/>
-  <text x="40" y="406" font-weight="bold">Comment le port 11012 de l’hôte devient joignable, sans rien régler dans la box :</text>
+  <text x="40" y="406" font-weight="bold">Comment le port 11011 de l’hôte devient joignable, sans rien régler dans la box :</text>
   <text x="40" y="430" font-size="13">1. UPnP : le launcher de l'hôte demande lui-même à la box d'ouvrir le port (Livebox, Freebox… si l'UPnP est activé), et le referme en fin de partie.</text>
   <text x="40" y="452" font-size="13">2. Sinon, perçage de NAT : l'invité envoie son code de réponse HCR-… à l'hôte ; les deux launchers se joignent en même temps (voir le schéma suivant).</text>
-  <text x="40" y="474" font-size="13">3. En dernier recours : redirection manuelle du port 11012 (TCP) vers le PC de l'hôte dans la box.</text>
+  <text x="40" y="474" font-size="13">3. En dernier recours : redirection manuelle du port 11011 (TCP) vers le PC de l'hôte dans la box.</text>
   <text x="40" y="494" font-size="12" fill="#777">Le serveur voit chaque invité comme une connexion locale (127.0.0.1) : aucun réglage de royaume, de realmlist ni de client.</text>
 </svg>

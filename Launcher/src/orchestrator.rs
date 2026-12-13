@@ -232,7 +232,7 @@ pub fn spawn(layout: Layout, settings: Settings) -> (Arc<Mutex<Snapshot>>, Sende
         world_up: false,
         hermes_up: false,
         hermes_installed: HermesProxy::is_installed(&layout),
-        bots_enabled: settings.random_bots > 0,
+        bots_enabled: settings.bots_active(),
         client: ClientInfo::default(),
         online: 0,
         logs: VecDeque::new(),
@@ -535,7 +535,7 @@ impl Orchestrator {
             Command::OpenKeira => self.open_keira(),
             Command::SettingsChanged(s) => {
                 self.settings = s;
-                self.shared.lock().unwrap().bots_enabled = self.settings.random_bots > 0;
+                self.shared.lock().unwrap().bots_enabled = self.settings.bots_active();
                 self.verify(false);
             }
             Command::InstallTo(dest) => self.install_to(&dest),
@@ -708,7 +708,7 @@ impl Orchestrator {
     fn refresh_modules(&mut self) {
         let list = crate::modules_catalog::states(&self.layout.server_config().join("modules"));
         let mut s = self.shared.lock().unwrap();
-        s.bots_enabled = self.settings.random_bots > 0 && list.iter().find(|m| m.id == "mod-playerbots").and_then(|m| m.enabled).unwrap_or(true);
+        s.bots_enabled = self.settings.bots_active() && list.iter().find(|m| m.id == "mod-playerbots").and_then(|m| m.enabled).unwrap_or(true);
         s.modules = list;
     }
 
@@ -1258,9 +1258,14 @@ impl Orchestrator {
             Ok(s) => s,
             Err(e) => return self.fail_ret("démarrage MySQL", e),
         };
-        self.db_owned = started;
+        // Restée en marche après une fermeture forcée de ce launcher : reprise en main (sinon jamais arrêtée).
+        let leftover = !started && db.running_from_this_install();
+        if leftover {
+            self.log("MySQL de cette installation restée en marche après une fermeture forcée : reprise en main");
+        }
+        self.db_owned = started || leftover;
         self.db_annex = false;
-        self.log(format!("MySQL opérationnelle sur 127.0.0.1:{DB_PORT}{}", if started { "" } else { " (déjà en service, non gérée par ce launcher)" }));
+        self.log(format!("MySQL opérationnelle sur 127.0.0.1:{DB_PORT}{}", if self.db_owned { "" } else { " (déjà en service, non gérée par ce launcher)" }));
         match db.databases_missing() {
             Ok(missing) if !missing.is_empty() => {
                 self.set(State::StartingDb, tr!(MSG_DB_IMPORT), 0.4);
@@ -1313,17 +1318,27 @@ impl Orchestrator {
         }
 
         self.set(State::StartingAuth, tr!(MSG_AUTH), 0.55);
+        let leftovers = server::stop_leftovers(&self.layout);
+        if !leftovers.is_empty() {
+            self.log(format!("serveur resté en marche après une fermeture forcée, arrêté : {}", leftovers.join(", ")));
+        }
         match AuthServer::start(&self.layout, Duration::from_secs(60)) {
             Ok(r) => self.auth = Some(r),
             Err(e) => return self.fail_ret("démarrage authserver", e),
         }
         self.log(format!("authserver opérationnel sur 127.0.0.1:{AUTH_PORT}"));
 
-        // Pont IA (si activé) avant worldserver : le module playerbots s'y adresse dès les premières discussions.
-        match crate::ai_bridge::restart(&self.layout) {
-            Ok(true) => self.log(format!("pont IA opérationnel sur 127.0.0.1:{}", crate::ai_bridge::BRIDGE_PORT)),
-            Ok(false) => {}
-            Err(e) => self.log(format!("pont IA non démarré : {e} — les bots répondront de façon classique")),
+        // Pont IA (si activé) avant worldserver : le module playerbots s'y adresse dès les premières discussions. Inutile
+        // en mode Low Computer (PlayerBots coupés).
+        if self.settings.low_computer {
+            crate::ai_bridge::stop();
+            self.log("mode Low Computer : serveur allégé, PlayerBots et pont IA désactivés");
+        } else {
+            match crate::ai_bridge::restart(&self.layout) {
+                Ok(true) => self.log(format!("pont IA opérationnel sur 127.0.0.1:{}", crate::ai_bridge::BRIDGE_PORT)),
+                Ok(false) => {}
+                Err(e) => self.log(format!("pont IA non démarré : {e} — les bots répondront de façon classique")),
+            }
         }
 
         self.set(State::StartingWorld, tr!(MSG_WORLD), 0.7);
@@ -1331,9 +1346,21 @@ impl Orchestrator {
             Ok(m) => m,
             Err(e) => return self.fail_ret("démarrage worldserver", e),
         };
-        let deadline = std::time::Instant::now() + Duration::from_secs(1200);
+        // 20 min au plus ; une étape longue et muette connue d'un premier démarrage (server::LONG_STEPS) repousse
+        // l'échéance de 10 min tant qu'elle dure, dans la limite d'une heure au total.
+        let started = std::time::Instant::now();
+        let mut deadline = started + Duration::from_secs(1200);
+        let mut long_notice = false;
         loop {
             self.drain_server_logs();
+            if m.long_step.load(std::sync::atomic::Ordering::SeqCst) {
+                deadline = deadline.max(std::time::Instant::now() + Duration::from_secs(600)).min(started + Duration::from_secs(3600));
+                if !long_notice {
+                    long_notice = true;
+                    self.set(State::StartingWorld, tr!(MSG_WORLD_FIRST_BOTS), 0.75);
+                    self.log("premier démarrage : étape longue des bots (une seule fois), attente prolongée jusqu'à une heure");
+                }
+            }
             match m.wait_ready(Duration::from_millis(500)) {
                 Ok(()) => break,
                 Err(e) if std::time::Instant::now() > deadline || !m.is_running() => return self.fail_ret("chargement du monde", e),

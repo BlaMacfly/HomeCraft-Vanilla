@@ -273,6 +273,9 @@ impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         ctx.request_repaint_after(std::time::Duration::from_millis(500));
         let snap = self.shared.lock().unwrap().clone();
+        if self.settings.low_computer && self.tab == Tab::Bots && self.shots.is_none() {
+            self.tab = Tab::Home;
+        }
         if snap.report_fresh {
             self.shared.lock().unwrap().report_fresh = false;
             self.show_report = true;
@@ -326,7 +329,14 @@ impl eframe::App for App {
             ui.horizontal_wrapped(|ui| {
                 ui.selectable_value(&mut self.tab, Tab::Home, tr!(TAB_HOME));
                 ui.selectable_value(&mut self.tab, Tab::Accounts, tr!(TAB_ACCOUNTS));
-                ui.selectable_value(&mut self.tab, Tab::Bots, tr!(TAB_BOTS));
+                // Mode Low Computer : onglet PlayerBots grisé, avec une infobulle.
+                if ui
+                    .add_enabled(!self.settings.low_computer, egui::Button::selectable(self.tab == Tab::Bots, tr!(TAB_BOTS)))
+                    .on_disabled_hover_text(crate::i18n::t("Option non disponible en mode Low Computer", "Not available in Low Computer mode"))
+                    .clicked()
+                {
+                    self.tab = Tab::Bots;
+                }
                 ui.selectable_value(&mut self.tab, Tab::Modules, tr!(TAB_MODULES));
                 ui.selectable_value(&mut self.tab, Tab::World, tr!(TAB_WORLD));
                 ui.selectable_value(&mut self.tab, Tab::Patches, tr!(TAB_PATCHES));
@@ -403,7 +413,8 @@ impl App {
             ui.label(RichText::new(srv).color(status_color(snap.world_up, busy)));
             ui.end_row();
             ui.label(RichText::new(tr!(COMP_BOTS)).strong());
-            ui.label(RichText::new(if snap.bots_enabled { tr!(BOTS_ON) } else { tr!(BOTS_OFF) }).color(status_color(snap.bots_enabled, false)));
+            let bots = if self.settings.low_computer { crate::i18n::t("désactivés (Low Computer)", "disabled (Low Computer)") } else if snap.bots_enabled { tr!(BOTS_ON) } else { tr!(BOTS_OFF) };
+            ui.label(RichText::new(bots).color(status_color(snap.bots_enabled && !self.settings.low_computer, false)));
             ui.end_row();
             if snap.client.is_classic() {
                 ui.label(RichText::new(tr!(COMP_PROXY)).strong());
@@ -435,6 +446,8 @@ impl App {
         });
         ui.add_space(6.0);
         self.home_profiles(ui, snap);
+        ui.add_space(6.0);
+        self.low_computer_toggle(ui, snap);
         if !snap.games.is_empty() {
             ui.label(format!("{} {}", crate::i18n::t("Clients ouverts :", "Open clients:"), snap.games.iter().map(|g| g.1.clone()).collect::<Vec<_>>().join(", ")));
         }
@@ -509,6 +522,33 @@ impl App {
             ui.label(snap.online.to_string());
             ui.end_row();
         });
+    }
+
+    /// Bouton à bascule « Low Computer » : serveur allégé pour les PC modestes (server::LOW_COMPUTER_WORLD, MySQL réduit),
+    /// PlayerBots et IA des bots désactivés, onglet PlayerBots grisé. Enregistré dans settings.json, pris en compte au
+    /// démarrage suivant du serveur.
+    fn low_computer_toggle(&mut self, ui: &mut egui::Ui, snap: &Snapshot) {
+        ui.horizontal_wrapped(|ui| {
+            let label = RichText::new("Low Computer").strong();
+            let r = ui.toggle_value(&mut self.settings.low_computer, label).on_hover_text(crate::i18n::t(
+                "Mode pour PC modeste (4 Go de mémoire, processeur lent) : serveur allégé (mises à jour du monde moins fréquentes, distances de visibilité réduites, instances vides déchargées plus tôt, base de données réduite) et PlayerBots désactivés. Cliquez de nouveau pour revenir au mode normal.",
+                "Mode for modest PCs (4 GB of memory, slow processor): lighter server (less frequent world updates, shorter view distances, empty instances unloaded sooner, smaller database) and PlayerBots disabled. Click again to go back to normal mode.",
+            ));
+            if r.changed() {
+                self.save_settings();
+                if snap.state.services_up() || snap.state.is_busy() {
+                    self.settings_notice = Some(crate::i18n::t("Low Computer : pris en compte au prochain démarrage du serveur.", "Low Computer: applied at the next server start.").into());
+                }
+            }
+            if self.settings.low_computer {
+                ui.label(RichText::new(crate::i18n::t("serveur allégé, PlayerBots désactivés", "lighter server, PlayerBots disabled")).color(WARN));
+            }
+        });
+        if let Some(n) = &self.settings_notice {
+            if n.starts_with("Low Computer") {
+                ui.label(RichText::new(n).color(WARN));
+            }
+        }
     }
 
     fn accounts(&mut self, ui: &mut egui::Ui, snap: &Snapshot) {

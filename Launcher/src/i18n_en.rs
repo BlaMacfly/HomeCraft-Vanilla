@@ -63,6 +63,7 @@ pub const MSG_DB: &str = "Starting the database…";
 pub const MSG_DB_IMPORT: &str = "First installation: importing the realm data (two to five minutes)…";
 pub const MSG_AUTH: &str = "Starting the login server…";
 pub const MSG_WORLD: &str = "Loading the world (one to two minutes, then the bots log in)…";
+pub const MSG_WORLD_FIRST_BOTS: &str = "First start: preparing the bots (only once, often more than ten minutes depending on the PC)…";
 pub const MSG_PROXY: &str = "Starting HermesProxy (gateway for the 3.4.3 client)…";
 pub const MSG_READY: &str = "Server running. You can play.";
 pub const MSG_PLAYING: &str = "The game is running. The server stays up as long as this window is open.";

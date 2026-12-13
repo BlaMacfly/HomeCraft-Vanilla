@@ -1,0 +1,55 @@
+﻿[14:51:14] == mode normal (40 bots)
+[14:53:12]    OK normal (40 bots) : monde opérationnel
+[14:53:12]    monde opérationnel en 117 s ; attente de 3 min
+[14:56:14]    après 3 min : worldserver 4057 Mo (privée 4133 Mo), mysqld 1045 Mo (privée 1842 Mo), personnages en ligne 40
+[14:56:15]    my.ini : innodb_buffer_pool_size=1G ; worldserver.conf : MapUpdateInterval=10, Visibility.Distance.Continents=100 ; playerbots.conf : AiPlayerbot.Enabled=1
+[14:56:15]    OK normal : AiPlayerbot.Enabled = 1, cache InnoDB 1G
+[14:56:23] == mode Low Computer
+[14:57:06]    OK Low Computer : monde opérationnel
+[14:57:06]    monde opérationnel en 43 s ; attente de 3 min
+[15:00:07]    après 3 min : worldserver 2247 Mo (privée 2316 Mo), mysqld 405 Mo (privée 583 Mo), personnages en ligne 0
+[15:00:07]    my.ini : innodb_buffer_pool_size=128M ; worldserver.conf : MapUpdateInterval=50, Visibility.Distance.Continents=60 ; playerbots.conf : AiPlayerbot.Enabled=0
+[15:00:07]    OK Low Computer : journal « mode Low Computer »
+[15:00:07]    OK Low Computer : MapUpdateInterval 50, visibilité 60
+[15:00:07]    OK Low Computer : AiPlayerbot.Enabled = 0
+[15:00:07]    OK Low Computer : innodb_buffer_pool_size = 128M
+[15:00:09]    OK Low Computer : pont IA non démarré
+[15:00:09]    OK Low Computer : aucun bot en ligne
+[15:00:16]    OK arrêt sans processus résiduel
+{
+    "normal (40 bots)":  {
+                             "demarrage_s":  117,
+                             "worldserver":  {
+                                                 "WorkingSetMo":  4057,
+                                                 "PriveeMo":  4133
+                                             },
+                             "mysqld":  {
+                                            "WorkingSetMo":  1045,
+                                            "PriveeMo":  1842
+                                        },
+                             "personnages_en_ligne":  "40"
+                         },
+    "Low Computer":  {
+                         "demarrage_s":  43,
+                         "worldserver":  {
+                                             "WorkingSetMo":  2247,
+                                             "PriveeMo":  2316
+                                         },
+                         "mysqld":  {
+                                        "WorkingSetMo":  405,
+                                        "PriveeMo":  583
+                                    },
+                         "personnages_en_ligne":  "0"
+                     }
+}
+[15:00:16] normal (40 bots) : monde opérationnel              OK
+[15:00:16] normal : AiPlayerbot.Enabled = 1, cache InnoDB 1G  OK
+[15:00:16] Low Computer : monde opérationnel                  OK
+[15:00:16] Low Computer : journal « mode Low Computer »       OK
+[15:00:16] Low Computer : MapUpdateInterval 50, visibilité 60 OK
+[15:00:16] Low Computer : AiPlayerbot.Enabled = 0             OK
+[15:00:16] Low Computer : innodb_buffer_pool_size = 128M      OK
+[15:00:16] Low Computer : pont IA non démarré                 OK
+[15:00:16] Low Computer : aucun bot en ligne                  OK
+[15:00:16] arrêt sans processus résiduel                      OK
+Low Computer : tout est conforme

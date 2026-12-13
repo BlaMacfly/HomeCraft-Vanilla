@@ -81,7 +81,7 @@ vérifier l'absence de secret (mots de passe, clés, adresses du VPS de producti
   Scripts : `Start-Database`, `Stop-Database`, `Init-Database` (dumps dans `Server/Database/sql`), `Import-ModuleSql`.
 - Ports (depuis la 1.0, 2026-11-01) : MySQL **3316** (root / root ; un MariaDB du système occupe 3306 ; Keira3 propose 3306,
   y saisir 3316), authserver **3725**, worldserver **8086**, pont IA 15911, HermesProxy 1119/8081/8084 et instance **8096**
-  (son 8086 par défaut entre en conflit), tous sur 127.0.0.1 ; multijoueur 11012 (partie ouverte seulement). Vanilla
+  (son 8086 par défaut entre en conflit), tous sur 127.0.0.1 ; multijoueur 11011 (partie ouverte seulement). Vanilla
   3315/3724/8085, BC 3726/8087 : les éditions coexistent. HeidiSQL (`Tools/HeidiSQL`) et Keira3 se connectent en root.
 - `acore_auth.build_info` est vide dans le dump du royaume : sans la ligne 12340, authserver refuse tout client (code 9).
   `server::ensure_realm` et `Tools/Run-World.ps1` l'insèrent (INSERT IGNORE).

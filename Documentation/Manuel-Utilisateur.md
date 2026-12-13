@@ -23,7 +23,7 @@ une seule fenêtre : le **launcher**.
 
 1. Ce que c'est, ce que ce n'est pas · 2. Comment ça marche · 3. Prérequis · 4. Installation · 5. Premier démarrage ·
 6. La fenêtre du launcher · 7. Accueil · 8. Profils de lancement · 9. Comptes · 10. Jouer avec les bots ·
-11. Plusieurs personnages à la fois et absence (AFK) ⚙ · 12. PlayerBots · 13. IA des bots ⚙ · 14. Monde · 15. Modules ·
+11. Plusieurs personnages à la fois et absence (AFK) ⚙ · 12. PlayerBots · 12 bis. Low Computer (PC modeste) · 13. IA des bots ⚙ · 14. Monde · 15. Modules ·
 16. Patchs et AddOns · 17. Paramètres et langue · 18. HomeCraft Multijoueur · 19. Sauvegardes · 20. Base de données ·
 21. Journaux et console · 22. Vérifier et réparer · 23. Mettre à jour, déplacer, désinstaller · 24. Sécurité et vie privée ·
 25. Dépannage · 26. Où sont mes fichiers ? · 27. Ports utilisés · 28. Options de la ligne de commande ·
@@ -103,7 +103,9 @@ complémentaires » puis « Exécuter quand même ». **Une seule fenêtre par i
 1. L'accueil affiche l'état des composants (client, base, serveur, PlayerBots, HermesProxy pour le 3.4.3).
 2. Cliquez sur **JOUER**. Le launcher enchaîne : création de la base MySQL dans `UserData\Database` (identifiants
    aléatoires), import du royaume, extraction des données de votre client si `Server\Data` est incomplet, démarrage
-   d'authserver puis de worldserver (une à deux minutes), connexion des bots.
+   d'authserver puis de worldserver, préparation des bots (comptes et personnages, une seule fois), connexion des bots.
+   Mesure sur un PC récent avec 40 bots : environ 7 minutes de la première ouverture au monde prêt (dont plus d'une minute
+   sans message pendant le chargement de PlayerBots) ; les démarrages suivants sont plus courts.
 3. À l'état **PRÊT**, le jeu s'ouvre, déjà réglé sur le serveur local.
 4. Créez votre compte dans l'onglet **Comptes** (ou un **profil**, §8), connectez-vous, créez un personnage.
 
@@ -122,6 +124,7 @@ message de l'étape en cours.
   **client de plus** (multiboxing, §11).
 - **DÉMARRER LE SERVEUR** / **ARRÊTER LE SERVEUR**, **FERMER LE JEU** (fermeture forcée de tous les clients ouverts).
 - **Profils** : un bouton par profil (§8) ; « Clients ouverts » liste les jeux lancés par le launcher.
+- **Low Computer** : bouton à bascule pour les PC modestes (§12 bis).
 - VÉRIFIER, RÉPARER, SAUVEGARDER, RESTAURER, et un diagnostic (dossier, version, client, cartes de déplacement,
   personnages en ligne).
 
@@ -134,7 +137,7 @@ Un profil = un nom, un compte, un mot de passe facultatif, un personnage préfé
 
 | Client | Ce que fait le profil |
 |---|---|
-| 3.3.5a (wowdecomp ou d'origine) | **compte prérempli** (`SET accountName` dans `WTF\Config.wtf`, réglage officiel du client) ; **personnage présélectionné** (`SET lastCharacterIndex`, calculé sur votre propre serveur, dans l'ordre de la liste d'AzerothCore) ; si le mot de passe est enregistré, il est **tapé dans la fenêtre du jeu** que le launcher vient d'ouvrir, 8 secondes après son apparition, puis validé |
+| 3.3.5a (wowdecomp ou d'origine) | **compte prérempli** (`SET accountName` dans `WTF\Config.wtf`, réglage officiel du client) ; **personnage présélectionné** (`SET lastCharacterIndex`, calculé sur votre propre serveur, dans l'ordre de la liste d'AzerothCore) ; si le mot de passe est enregistré, il est **tapé dans la fenêtre du jeu** que le launcher vient d'ouvrir, **quand l'écran de connexion est prêt**, puis validé (signal du client : Logs\SESound.log « Game Sound is ready » et Logs\GlueXML.log, écrits juste avant l'écran de connexion, plus 3 s ; sans ce signal, 30 s après le lancement) |
 | 3.4.3 (Arctium + HermesProxy) | même principe dans `_classic_\WTF\Config.wtf`, mot de passe tapé dans la fenêtre de WowClassic.exe — **non vérifié** avec ce client |
 
 - **Le mot de passe** est chiffré pour votre session Windows (DPAPI) dans `UserData\profiles.json`, jamais écrit en
@@ -142,8 +145,9 @@ Un profil = un nom, un compte, un mot de passe facultatif, un personnage préfé
 - **Un client par profil** : cliquer un profil déjà ouvert ne fait rien. Plusieurs profils ouverts = plusieurs
   personnages en même temps.
 - La saisie automatique du mot de passe est un **dernier recours** (le client 3.3.5a ne sait pas recevoir de mot de passe) :
-  elle vise uniquement la fenêtre du jeu lancé ; si vous changez de fenêtre pendant ces secondes, rien n'est tapé ailleurs,
-  mais la saisie peut échouer — tapez alors le mot de passe vous-même.
+  elle vise uniquement la fenêtre du jeu lancé ; si vous changez de fenêtre pendant le chargement, rien n'est tapé ailleurs,
+  mais la saisie peut échouer — tapez alors le mot de passe vous-même. Le son du jeu désactivé dans le client supprime le
+  signal « écran prêt » : le mot de passe est alors tapé au bout de 30 s.
 - Il n'y a pas d'entrée directe en jeu : la sélection du personnage reste à valider dans le client.
 
 ## 9. Comptes
@@ -183,6 +187,26 @@ Nombre de bots aléatoires connectés en permanence (0 à 1 000 ; 20 à 60 convi
 personnages de bots existants (suppression possible serveur arrêté), et les réglages du module par thème (bots
 aléatoires, compagnons, performance), chacun avec sa valeur par défaut. Appliqués au prochain démarrage du serveur. En
 haut de l'onglet : **IA des bots** (§13).
+
+## 12 bis. Low Computer (PC modeste)
+
+Pour un PC de 4 Go de mémoire ou au processeur lent : si le jeu se ferme pendant le chargement du monde, ou si tout est très
+lent, cliquez sur **Low Computer** sur l'accueil, puis démarrez (ou redémarrez) le serveur. Un second clic revient au mode
+normal ; le réglage est enregistré (`settings.json`) et pris en compte au démarrage suivant du serveur.
+
+| Ce qui change | Mode normal | Low Computer |
+|---|---|---|
+| PlayerBots | actifs (nombre de l'onglet PlayerBots) | **désactivés** (`AiPlayerbot.Enabled = 0`), onglet PlayerBots grisé (« Option non disponible en mode Low Computer ») |
+| IA des bots | selon l'onglet PlayerBots | pont IA non démarré |
+| Mise à jour des cartes (`MapUpdateInterval`) | 10 ms | 50 ms |
+| Distance de visibilité (`Visibility.Distance.Continents / Instances / BGArenas`) | 100 / 170 / 250 m | 60 / 100 / 150 m |
+| Instances vides déchargées (`Instance.UnloadDelay`) | 30 min | 5 min |
+| Base de données (`innodb_buffer_pool_size`, `performance_schema`) | 1 Go, actif | 128 Mo, coupé |
+
+Mesuré le 2026-12-13 (3 min après le démarrage, Tests\Test-LowComputer.ps1) : worldserver **4 057 Mo** en mode normal avec 40 bots, **2 247 Mo** en Low Computer ; MySQL 1 045 Mo → 405 Mo ; monde prêt en 117 s → 43 s. Le serveur reste lourd (≈ 2,6 Go au total) : sur 4 Go, fermez les autres programmes.
+
+Vos personnages, comptes et réglages ne sont pas touchés. La valeur choisie pour le module playerbots dans l'onglet
+Modules est rétablie à la sortie du mode. Le jeu reste complet (quêtes, donjons, modules) : seuls les bots manquent.
 
 ## 13. IA des bots (modèle de langage) ⚙
 
@@ -240,7 +264,7 @@ programme externe, aucun serveur intermédiaire), **chiffrée et authentifiée**
 BLAKE2s). Pour le serveur de l'hôte, chaque invité est un joueur local.
 
 **Héberger** : démarrez votre serveur, créez un compte par ami (Comptes, GM 0), onglet Multijoueur → **Ouvrir ma partie**
-(port **11012**, ouvert automatiquement sur la box par UPnP si elle le permet), nom de l'ami → **Créer une invitation** →
+(port **11011**, ouvert automatiquement sur la box par UPnP si elle le permet), nom de l'ami → **Créer une invitation** →
 copiez le code `HC2-…` et envoyez-le **en privé** avec ses identifiants. **Révoquer** coupe ce joueur et invalide son code ;
 **Fermer la partie** invalide tout.
 
@@ -251,7 +275,7 @@ serveur local (non testé : HermesProxy n'est pas encore figé dans ce package).
 
 **Sans redirection de port** : 1) UPnP ; 2) **perçage de NAT** : l'invité qui reste « à la recherche de l'hôte » envoie
 le code de réponse `HCR-…` affiché chez lui, l'hôte le colle et clique **Relier** ; 3) en dernier recours, redirection
-manuelle du port 11012 (TCP) vers le PC de l'hôte. Le perçage échoue derrière les NAT « symétriques » (certaines box
+manuelle du port 11011 (TCP) vers le PC de l'hôte. Le perçage échoue derrière les NAT « symétriques » (certaines box
 4G/5G, réseaux d'entreprise, CGNAT).
 
 ![Perçage de NAT](images/manuel/percage-nat.svg)
@@ -299,7 +323,7 @@ Remplacez tout sauf `UserData\` et `Client\` ; déplacez le dossier entier ; dé
 | IA, fournisseur en ligne | le fournisseur choisi | contexte du bot, messages des joueurs auxquels il répond, votre clé d'API |
 | IA, LM Studio / Ollama | votre PC | — |
 | Multijoueur | les autres participants | trafic de jeu chiffré |
-| Multijoueur, UPnP | votre box | ouverture et fermeture du port 11012 |
+| Multijoueur, UPnP | votre box | ouverture et fermeture du port 11011 |
 | Multijoueur, perçage de NAT | serveurs STUN publics (Google, Cloudflare, Nextcloud) | une requête qui révèle votre adresse IP et un port |
 
 Mots de passe des profils et clé d'API : chiffrés DPAPI, jamais en clair ni journalisés. Mots de passe des comptes :
@@ -314,8 +338,10 @@ masqués dans les journaux. En solo, rien n'écoute sur le réseau.
 | Keira3 ne se connecte pas | port 3316, pas 3306 |
 | Plusieurs personnages du même compte impossibles | serveur antérieur à la 1.0 (correctif absent) ou option désactivée (Monde → Sessions) |
 | Les bots ne répondent pas par l'IA | IA désactivée, pont arrêté (`Logs\ai-bridge.log`), fournisseur injoignable (réponses classiques 60 s), ou serveur sans `playerbots-llm.patch` |
-| L'invité reste « à la recherche de l'hôte » | perçage de NAT (code de réponse) ou redirection du port 11012 chez l'hôte |
-| Le mot de passe d'un profil n'est pas tapé | fenêtre du jeu changée pendant la saisie, ou écran de connexion plus lent : tapez-le vous-même |
+| L'invité reste « à la recherche de l'hôte » | perçage de NAT (code de réponse) ou redirection du port 11011 chez l'hôte |
+| Le mot de passe d'un profil n'est pas tapé | fenêtre du jeu changée pendant le chargement, ou son du jeu désactivé (saisie au bout de 30 s) : tapez-le vous-même |
+| **Le jeu se ferme pendant le chargement du monde**, ou tout est très lent | mémoire insuffisante (serveur, base et jeu sur un PC de 4 Go) : activez **Low Computer** sur l'accueil puis redémarrez le serveur (§12 bis) ; fermez aussi les autres programmes |
+| Le premier démarrage semble bloqué sur « préparation des bots » | une étape longue et muette du module playerbots, une seule fois : le launcher patiente jusqu'à une heure ; ne fermez pas la fenêtre |
 
 ## 26. Où sont mes fichiers ?
 
@@ -331,7 +357,7 @@ masqués dans les journaux. En solo, rien n'écoute sur le réseau.
 | 8086 | worldserver | 127.0.0.1 |
 | 15911 | pont IA (si activé) | 127.0.0.1 |
 | 1119, 8081, 8084, 8096 | HermesProxy (client 3.4.3) | 127.0.0.1 |
-| 11012 TCP et UDP | multijoueur (partie ouverte seulement) | toutes interfaces |
+| 11011 TCP et UDP | multijoueur (partie ouverte seulement) | toutes interfaces |
 
 Les éditions Vanilla (3315/3724/8085) et BC (3726/8087) peuvent tourner en même temps.
 

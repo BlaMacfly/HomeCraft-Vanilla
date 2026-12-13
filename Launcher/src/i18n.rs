@@ -65,6 +65,7 @@ pub mod fr {
     pub const MSG_DB_IMPORT: &str = "Première installation : import des données du royaume (deux à cinq minutes)…";
     pub const MSG_AUTH: &str = "Démarrage du serveur d'authentification…";
     pub const MSG_WORLD: &str = "Chargement du monde (une à deux minutes, puis connexion des bots)…";
+    pub const MSG_WORLD_FIRST_BOTS: &str = "Premier démarrage : préparation des bots (une seule fois, souvent plus de dix minutes selon le PC)…";
     pub const MSG_PROXY: &str = "Démarrage de HermesProxy (passerelle pour le client 3.4.3)…";
     pub const MSG_READY: &str = "Serveur opérationnel. Vous pouvez jouer.";
     pub const MSG_PLAYING: &str = "Le jeu est lancé. Le serveur reste actif tant que cette fenêtre est ouverte.";

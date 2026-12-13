@@ -1,0 +1,30 @@
+﻿[18:15:28] 0. démarrage du serveur de test et création du compte MBOXZQC
+[18:16:13]    OK 0. compte de test créé par la console
+[18:16:13]    OK 0. options écrites (multi-sessions 1, max 4, anti-AFK 1)
+[18:16:13] 1. deux sessions simultanées (Mbzqca, Mbzqcb)
+[18:17:23]    OK 1. deux personnages du même compte en jeu ensemble (online=2)
+[18:17:23] 2. quatre sessions simultanées
+[18:17:30] 3. cinquième session (au-delà de MaxSessionsPerAccount = 4)
+[18:19:16]    OK 2. quatre personnages du même compte en jeu ensemble (online=4)
+[18:19:16]    OK 3. cinquième session refusée (code 7), les quatre autres non déconnectées
+[18:19:16] 4. coupure brutale (processus tué) et reconnexion de Mbzqca pendant que Mbzqcb joue
+[18:22:06]    OK 4. reconnexion après coupure brutale, autre session non affectée
+[18:22:06] 5. sauvegarde à la déconnexion
+[18:22:16]    OK 5. personnages hors ligne et temps de jeu enregistré pour les 4
+[18:22:16] 6. demande de déconnexion en mode absent (ce que fait le client après une longue absence)
+[18:23:08]    OK 6. déconnexion en mode absent refusée (reason<>0), personnage resté en jeu
+[18:23:08] 7. absence de 17 minutes, ping toutes les 30 s (attente)
+[18:40:29]    OK 7. AFK 17 min : pas d'expulsion par le serveur
+[18:40:38]    OK arrêt sans processus résiduel
+OK       0. compte de test créé par la console
+OK       0. options écrites (multi-sessions 1, max 4, anti-AFK 1)
+OK       1. deux personnages du même compte en jeu ensemble (online=2)
+OK       2. quatre personnages du même compte en jeu ensemble (online=4)
+OK       3. cinquième session refusée (code 7), les quatre autres non déconnectées
+OK       4. reconnexion après coupure brutale, autre session non affectée
+OK       5. personnages hors ligne et temps de jeu enregistré pour les 4
+OK       6. déconnexion en mode absent refusée (reason<>0), personnage resté en jeu
+OK       7. AFK 17 min : pas d'expulsion par le serveur
+OK       arrêt sans processus résiduel
+Journaux des clients : %USERPROFILE%\HomeCraftTests\wotlk\Logs\multisession
+Multisession : tout est conforme

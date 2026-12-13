@@ -10,7 +10,7 @@ commit Vanilla `9ce3938` (branche `cmangos`). Statut détaillé, commandes et pr
 |---|---|---|
 | `secret.rs` | Vanilla | entropie « HomeCraft Edition WoTLK / secret local v1 » |
 | `profiles.rs`, `ui/profiles.rs` | Vanilla | textes propres au 3.3.5a / 3.4.3 ; pas d'entrée directe en jeu |
-| `network.rs`, `nat.rs`, `ui/multiplayer.rs` | Vanilla | ports `AUTH_PORT`/`WORLD_PORT` (3725/8086), `LISTEN_PORT` 11012, nom UPnP |
+| `network.rs`, `nat.rs`, `ui/multiplayer.rs` | Vanilla | ports `AUTH_PORT`/`WORLD_PORT` (3725/8086), `LISTEN_PORT` 11011, nom UPnP |
 | `ai_bridge.rs`, `ui/ai.rs` | Vanilla | port 15911, clés `AiPlayerbot.HomeCraftLLM.*` (le module n'avait pas d'interface LLM), pas de paroles spontanées |
 | `i18n.rs` + `i18n_en.rs`, `conf_catalog_en.rs` | mécanisme Vanilla | catalogue WoTLK traduit en entier (tests `memes_entrees`, `toutes_les_cles_traduites`) |
 | `client.rs` | — | `launch_with` / `Prefill` : `SET accountName`, `SET lastCharacterIndex` (rang du personnage dans l'ordre de `CHAR_SEL_ENUM`, `COALESCE(order, guid)`), mot de passe par `WM_CHAR` ; 3.4.3 : PID de WowClassic.exe apparu après le lancement d'Arctium ; `realmList 127.0.0.1:3725` (le client accepte hôte:port : valeur par défaut de la CVar dans wowdecomp) |
@@ -53,3 +53,15 @@ Aucune interface LLM dans le module (versions d'avril et d'octobre 2026). Ajout 
 ## 4. Points ouverts
 
 Voir `docs/IMPLEMENTATION_VALIDATION.md` §5 : compilation du cœur (accord), tests de bout en bout, HermesProxy figé.
+
+## 5. Version 1.0.1 (2026-12-13)
+
+- **Premier démarrage patient** : server::LONG_STEPS rempli d'après Test-Integration sur base neuve (monde prêt en 393 s ;
+  silences de 66 s après « No guilds found in database, resetting guild cache », chargement de mod-playerbots, et de 12 s
+  après « Initializing mod-playerbots », création des bots). Tant que la dernière ligne lue est l'une d'elles, l'attente du
+  monde (20 min de base) est repoussée par tranches de 10 min jusqu'à une heure et l'accueil affiche
+  MSG_WORLD_FIRST_BOTS. Non exercé sur ce PC : l'attente de base n'a jamais été atteinte.
+- **Base neuve** : le package livre les noms de mod-playerbots dans Server\Database\custom\acore_characters\`n  (Build\New-Package.ps1 -CoreSource), sans quoi aucun bot n'était créé.
+- **Fermeture forcée** : server::stop_leftovers et MySql::running_from_this_install (chemins canonisés,
+  db::processes_from), repris de Vanilla.
+- **Suppression hors ligne** : db::delete_characters, colonnes relevées sur le schéma AzerothCore (CHARACTER_LINKS).

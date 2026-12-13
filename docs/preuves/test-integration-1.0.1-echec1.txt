@@ -1,0 +1,68 @@
+﻿[17:58:28] copie du package v1.0.1 vers %USERPROFILE%\HomeCraftTests\wotlk-integration
+[17:58:29] liens physiques vers les données du serveur (%USERPROFILE%\Desktop\HomeCraft WoTLK\Server\Data) et le client (%USERPROFILE%\Desktop\HomeCraft WoTLK\Client)
+[17:59:17] 1. premier démarrage sur base neuve (import, bots) et création du compte AUDITA (niveau 3)
+[18:05:59]    écarts les plus longs de la console du serveur au premier démarrage :
+[18:05:59]       73 s après « [worldserver!] No guilds found in database, resetting guild cache »
+[18:05:59]       31 s après « [worldserver] >> The file '2025_05_15_01.sql' was applied to the database, but is missing in your update direc »
+[18:05:59]       21 s après « [worldserver!] 4 more accounts needed. »
+[18:05:59]       21 s après « [worldserver!] 4 more accounts needed. »
+[18:05:59]       20 s après « [worldserver!] 4 more accounts needed. »
+[18:05:59]       20 s après « [worldserver!] 4 more accounts needed. »
+[18:05:59]       20 s après « [worldserver!] 4 more accounts needed. »
+[18:05:59]       20 s après « [worldserver!] 4 more accounts needed. »
+[18:06:21] 2. suppression hors ligne du compte AUDITA, compte AUDITB intact
+[18:06:23] Démarrage de mysqld
+[18:06:26] MySQL opérationnel (PID 35896)
+[18:06:31] MySQL arrêté
+[18:06:44] Démarrage de mysqld
+[18:06:47] MySQL opérationnel (PID 33728)
+[18:06:51] MySQL arrêté
+[18:06:52] 3. bots aléatoires pendant 5 minutes
+[18:12:52] Démarrage de mysqld
+[18:12:54] MySQL opérationnel (PID 21100)
+[18:12:59] MySQL arrêté
+[18:12:59]    bots : expérience 0 -> 0, somme des niveaux 0 -> 0
+[18:12:59] 3b. fermeture forcée du launcher serveur en marche
+[18:13:34]    processus serveur restés après la fermeture forcée : 3
+[18:13:41] 4. suppression des bots (serveur arrêté) puis recréation
+[18:13:41] MySQL déjà en service sur 127.0.0.1:3316
+[18:13:45] MySQL arrêté
+[18:14:14] Démarrage de mysqld
+[18:14:16] MySQL opérationnel (PID 29936)
+[18:14:21] MySQL arrêté
+[18:14:21] 1. monde opérationnel au premier démarrage (401 s)                          OK
+[18:14:21] 1. base créée et dumps importés                                             OK
+[18:14:21] 1. build 12340 dans build_info                                              OK
+[18:14:21] 1. compte AUDITA niveau 3                                                   OK
+[18:14:21] 1. serveur resté en service 3 min                                           OK
+[18:14:21] 1. bots créés par le serveur (54 comptes, 0 en ligne)                       ÉCHEC
+[18:14:21] 1. .gm fly on en jeu : vol autorisé (SMSG_MOVE_SET_CAN_FLY)                 ÉCHEC
+[18:14:21] 1. arrêt propre à la fermeture                                              OK
+[18:14:21] 1. aucun processus serveur restant                                          OK
+[18:14:21] 1. mot de passe absent des journaux                                         ÉCHEC
+[18:14:21] 2. personnage de AUDITA présent avant la suppression (guid 1)               OK
+[18:14:21] 2. compte AUDITA supprimé                                                   OK
+[18:14:21] 2. AUDITA absent de la base                                                 OK
+[18:14:21] 2. AUDITB intact                                                            OK
+[18:14:21] 2. personnage 1 de AUDITA supprimé                                          OK
+[18:14:21] 2. objet d'un autre joueur portant le numéro 1 intact                       OK
+[18:14:21] 2. réapparition de créature 1 intacte                                       OK
+[18:14:21] 3. démarrage suivant plus court que le premier (331 s)                      OK
+[18:14:21] 3. serveur resté en service (charge 0,86 cœur(s), 3820 Mo)                  OK
+[18:14:21] 3. arrêt propre                                                             OK
+[18:14:21] 3. aucun processus serveur restant                                          OK
+[18:14:21] 3. les bots progressent (expérience ou niveaux)                             ÉCHEC
+[18:14:21] 3b. démarrage réussi après une fermeture forcée                             ÉCHEC
+[18:14:21] 3b. arrêt propre                                                            OK
+[18:14:21] 3b. aucun processus serveur restant                                         ÉCHEC
+[18:14:21] 4. 0 personnages bots supprimés                                             OK
+[18:14:21] 4. serveur relancé après la suppression                                     ÉCHEC
+[18:14:21] 4. arrêt propre                                                             OK
+[18:14:21] 4. bots recréés au redémarrage                                              ÉCHEC
+[18:14:21] 4. personnages des joueurs intacts                                          OK
+[18:14:21] 4. aucun processus serveur restant                                          ÉCHEC
+[18:14:21] journal sans ERREUR (2)                                                     ÉCHEC
+[18:14:21] mot de passe absent des journaux (fin)                                      ÉCHEC
+[18:14:21]   18:13:38 ERREUR démarrage authserver : le port 3725 est déjà utilisé par un autre programme
+[18:14:21]   18:14:07 ERREUR démarrage authserver : le port 3725 est déjà utilisé par un autre programme
+[18:14:21] TEST EN ÉCHEC (dossier conservé : %USERPROFILE%\HomeCraftTests\wotlk-integration)

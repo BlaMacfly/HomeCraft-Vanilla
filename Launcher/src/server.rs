@@ -27,6 +27,21 @@ fn set_conf_value(lines: &mut [String], key: &str, value: &str) -> Result<(), St
     Err(format!("clé absente du modèle : {key}"))
 }
 
+/// Mode Low Computer : valeurs de worldserver.conf qui allègent le serveur pour un PC modeste (4 Go, processeur lent).
+/// Clés relevées dans le worldserver.conf.dist du cœur (AzerothCore n'a pas de GridCleanUpDelay : ses zones vides se
+/// déchargent d'elles-mêmes). Les bots (le plus gros de la charge) sont en plus coupés dans playerbots.conf et MySQL
+/// réduit sa mémoire (my.ini).
+pub const LOW_COMPUTER_WORLD: &[(&str, &str)] = &[
+    // Mise à jour des cartes toutes les 50 ms au lieu de 10 ms (modèle) : nettement moins de calcul, jeu fluide.
+    ("MapUpdateInterval", "50"),
+    // Distances de visibilité réduites (100 / 170 / 250 m dans le modèle) : moins d'objets suivis et envoyés au client.
+    ("Visibility.Distance.Continents", "60"),
+    ("Visibility.Distance.Instances", "100"),
+    ("Visibility.Distance.BGArenas", "150"),
+    // Instances vides déchargées après 5 minutes au lieu de 30 : moins de mémoire.
+    ("Instance.UnloadDelay", "300000"),
+];
+
 fn db_info(creds: &crate::credentials::DbCredentials, db: &str) -> String {
     format!("\"127.0.0.1;{DB_PORT};{};{};{db}\"", creds.user, creds.password)
 }
@@ -112,6 +127,12 @@ pub fn generate_configs(layout: &Layout, db: &MySql, settings: &Settings) -> Res
             set_conf_value(&mut w, opt.key, &crate::conf_catalog::conf_value(opt, v))?;
         }
     }
+    // Mode Low Computer : serveur allégé (prioritaire sur l'onglet Monde ; PlayerBots coupés dans playerbots.conf).
+    if settings.low_computer {
+        for (k, v) in LOW_COMPUTER_WORLD {
+            set_conf_value(&mut w, k, v)?;
+        }
+    }
     write_conf(&cfg.join("worldserver.conf"), &w, &extra)?;
 
     // Modules : chaque modèle copié en .conf, avec surcharges pour playerbots et l'AHBot.
@@ -137,6 +158,9 @@ pub fn generate_configs(layout: &Layout, db: &MySql, settings: &Settings) -> Res
             None => from_dist,
         };
         apply_module_overrides(&name, &mut lines, creds, settings)?;
+        if name == "playerbots.conf" {
+            low_computer_playerbots(&mut lines, settings.low_computer)?;
+        }
         // Pont IA (clés lues par Build/azerothcore-patches/playerbots-llm.patch, hors modèle : retirées puis réécrites
         // en fin de fichier à chaque génération).
         let extra: Vec<(String, String)> = if name == "playerbots.conf" {
@@ -154,12 +178,35 @@ pub fn generate_configs(layout: &Layout, db: &MySql, settings: &Settings) -> Res
     Ok(())
 }
 
+/// Marqueur laissé dans playerbots.conf quand le mode Low Computer coupe le module : il garde la valeur choisie dans
+/// l'onglet Modules, rétablie à la sortie du mode.
+const LOW_COMPUTER_MARK: &str = "# HomeCraft Low Computer : AiPlayerbot.Enabled coupé, valeur à rétablir = ";
+
+/// Mode Low Computer : module de bots désactivé (`AiPlayerbot.Enabled = 0`) ; hors de ce mode, la valeur d'avant est rétablie.
+fn low_computer_playerbots(lines: &mut Vec<String>, low: bool) -> Result<(), String> {
+    let mark = lines.iter().position(|l| l.starts_with(LOW_COMPUTER_MARK));
+    if low {
+        if mark.is_none() {
+            let before = crate::modules_catalog::read_key(&lines.join("\n"), "AiPlayerbot.Enabled").unwrap_or_else(|| "1".into());
+            set_conf_value(lines, "AiPlayerbot.Enabled", "0")?;
+            lines.push(format!("{LOW_COMPUTER_MARK}{before}"));
+        } else {
+            set_conf_value(lines, "AiPlayerbot.Enabled", "0")?;
+        }
+    } else if let Some(i) = mark {
+        let before = lines[i][LOW_COMPUTER_MARK.len()..].trim().to_string();
+        lines.remove(i);
+        set_conf_value(lines, "AiPlayerbot.Enabled", if before == "0" { "0" } else { "1" })?;
+    }
+    Ok(())
+}
+
 /// Surcharges du launcher sur un `.conf` de module (clés gérées : base, bots, AHBot).
 fn apply_module_overrides(name: &str, lines: &mut [String], creds: &crate::credentials::DbCredentials, settings: &Settings) -> Result<(), String> {
     {
         if name == "playerbots.conf" {
             set_conf_value(lines, "PlayerbotsDatabaseInfo", &db_info(creds, DB_PLAYERBOTS))?;
-            let bots = settings.random_bots.min(crate::settings::MAX_RANDOM_BOTS);
+            let bots = if settings.low_computer { 0 } else { settings.random_bots.min(crate::settings::MAX_RANDOM_BOTS) };
             set_conf_value(lines, "AiPlayerbot.MinRandomBots", &bots.to_string())?;
             set_conf_value(lines, "AiPlayerbot.MaxRandomBots", &bots.to_string())?;
             set_conf_value(lines, "AiPlayerbot.RandomBotAutologin", if bots > 0 { "1" } else { "0" })?;
@@ -242,6 +289,40 @@ fn server_paths(layout: &Layout, exe: &str, conf: &str) -> Result<(PathBuf, Path
     Ok((bin.join(exe), bin.join("configs").join(conf), bin))
 }
 
+/// authserver ou worldserver restés en marche après une fermeture forcée du launcher (plantage, fin de tâche) : ils
+/// gardent leurs ports et le démarrage suivant échouait (« le port 3725 est déjà utilisé », Test-Integration 3b du
+/// 2026-12-13). Seuls les processus lancés depuis le dossier Server\acore de cette installation sont arrêtés (chemins
+/// canonisés : jonction C:\hcw et noms courts compris), jamais un autre serveur du PC. Renvoie « authserver 1234 »…
+pub fn stop_leftovers(layout: &Layout) -> Vec<String> {
+    if !port_open(AUTH_PORT) && !port_open(WORLD_PORT) {
+        return Vec::new();
+    }
+    let procs = crate::db::processes_from(&["authserver", "worldserver"], &layout.server_bin());
+    let mut stopped = Vec::new();
+    for (name, pid) in procs {
+        let ok = Command::new("taskkill")
+            .args(["/PID", &pid.to_string(), "/T", "/F"])
+            .creation_flags(CREATE_NO_WINDOW)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false);
+        if ok {
+            stopped.push(format!("{name} {pid}"));
+        }
+    }
+    if !stopped.is_empty() {
+        // Le temps que Windows libère les ports.
+        let start = Instant::now();
+        while (port_open(AUTH_PORT) || port_open(WORLD_PORT)) && start.elapsed() < Duration::from_secs(15) {
+            std::thread::sleep(Duration::from_millis(300));
+        }
+    }
+    stopped
+}
+
 pub struct AuthServer {
     child: Child,
 }
@@ -293,12 +374,30 @@ impl AuthServer {
     }
 }
 
+/// Dernières lignes de console avant une étape longue et muette d'un premier démarrage (base neuve) : tant que l'une
+/// d'elles est la dernière ligne lue, l'attente du monde est prolongée (orchestrateur, une heure au plus). À relever
+/// en mesurant un premier démarrage : voir Documentation/08-Portage-1.0-Etat.md.
+/// Mesure du 2026-12-13 (Test-Integration, base neuve, 40 bots, monde prêt en 393 s) : silence de 66 s après « No
+/// guilds found… » (chargement de mod-playerbots : nœuds de voyage, caches d'objets ; cette ligne n'apparaît que tant
+/// qu'aucune guilde n'existe, donc au premier démarrage), 12 s après « Initializing mod-playerbots » (création des
+/// comptes et personnages de bots). Sur un PC plus lent ou avec beaucoup de bots, ces étapes peuvent dépasser l'attente
+/// de base de 20 min.
+pub const LONG_STEPS: &[&str] = &[
+    "No guilds found in database, resetting guild cache",
+    "Load Playerbots Config...",
+    "Initializing mod-playerbots",
+    "Creating random bot characters...",
+];
+
 pub struct WorldServer {
     child: Child,
     stdin: Option<ChildStdin>,
     pub world_ready: Arc<AtomicBool>,
     /// Passe à vrai quand la console confirme « All players saved. » (réponse à `saveall`)
     players_saved: Arc<AtomicBool>,
+    /// Vrai pendant une étape longue et silencieuse d'un premier démarrage (voir LONG_STEPS) : l'attente du monde est
+    /// alors prolongée par l'orchestrateur.
+    pub long_step: Arc<AtomicBool>,
 }
 
 impl WorldServer {
@@ -320,6 +419,7 @@ impl WorldServer {
             .map_err(|e| format!("worldserver : {e}"))?;
         let world_ready = Arc::new(AtomicBool::new(false));
         let players_saved = Arc::new(AtomicBool::new(false));
+        let long_step = Arc::new(AtomicBool::new(false));
         let stdin = child.stdin.take();
         let stdout = child.stdout.take().ok_or("sortie standard de worldserver indisponible")?;
         let stderr = child.stderr.take().ok_or("sortie d'erreur de worldserver indisponible")?;
@@ -329,6 +429,7 @@ impl WorldServer {
             let sink = sink.clone();
             let ready = world_ready.clone();
             let saved = players_saved.clone();
+            let long = long_step.clone();
             let mut file = file.as_ref().and_then(|f| f.try_clone().ok());
             std::thread::spawn(move || {
                 let mut reader = BufReader::new(reader);
@@ -342,6 +443,7 @@ impl WorldServer {
                             if line.is_empty() {
                                 continue;
                             }
+                            long.store(LONG_STEPS.iter().any(|k| line.contains(k)), Ordering::SeqCst);
                             if line.to_ascii_lowercase().contains("all players saved") {
                                 saved.store(true, Ordering::SeqCst);
                             }
@@ -361,7 +463,7 @@ impl WorldServer {
                 }
             });
         }
-        Ok(WorldServer { child, stdin, world_ready, players_saved })
+        Ok(WorldServer { child, stdin, world_ready, players_saved, long_step })
     }
 
     /// Prêt = port du monde ouvert ET « World Initialized » lu sur la console.
@@ -510,5 +612,55 @@ impl HermesProxy {
     pub fn stop(&mut self) {
         let _ = self.child.kill();
         let _ = self.child.wait();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn conf(enabled: &str) -> Vec<String> {
+        vec!["# modèle".into(), format!("AiPlayerbot.Enabled = {enabled}"), "AiPlayerbot.MinRandomBots = 50".into()]
+    }
+
+    #[test]
+    fn low_computer_coupe_puis_retablit_les_bots() {
+        let mut l = conf("1");
+        low_computer_playerbots(&mut l, true).unwrap();
+        assert!(l.contains(&"AiPlayerbot.Enabled = 0".to_string()));
+        // Deuxième génération en mode Low Computer : la valeur d'origine reste mémorisée.
+        low_computer_playerbots(&mut l, true).unwrap();
+        assert_eq!(l.iter().filter(|x| x.starts_with(LOW_COMPUTER_MARK)).count(), 1);
+        low_computer_playerbots(&mut l, false).unwrap();
+        assert!(l.contains(&"AiPlayerbot.Enabled = 1".to_string()));
+        assert!(!l.iter().any(|x| x.starts_with(LOW_COMPUTER_MARK)));
+    }
+
+    #[test]
+    fn low_computer_respecte_un_module_deja_coupe() {
+        let mut l = conf("0");
+        low_computer_playerbots(&mut l, true).unwrap();
+        low_computer_playerbots(&mut l, false).unwrap();
+        assert!(l.contains(&"AiPlayerbot.Enabled = 0".to_string()));
+        // Hors mode et sans marqueur : rien n'est touché.
+        let mut m = conf("1");
+        low_computer_playerbots(&mut m, false).unwrap();
+        assert_eq!(m, conf("1"));
+    }
+
+    #[test]
+    fn cles_low_computer_presentes_dans_le_modele() {
+        // Le worldserver.conf.dist du cœur est livré dans Server/acore/configs (HOMECRAFT_WOTLK_ROOT pour une installation
+        // ailleurs ; absent d'un clone neuf : test ignoré).
+        let root = std::env::var("HOMECRAFT_WOTLK_ROOT").map(std::path::PathBuf::from).unwrap_or_else(|_| std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(".."));
+        let dist = root.join("Server/acore/configs/worldserver.conf.dist");
+        let Ok(text) = std::fs::read_to_string(&dist) else {
+            eprintln!("modèle absent, test ignoré : {}", dist.display());
+            return;
+        };
+        let mut lines: Vec<String> = text.lines().map(String::from).collect();
+        for (k, v) in LOW_COMPUTER_WORLD {
+            set_conf_value(&mut lines, k, v).unwrap_or_else(|e| panic!("{e}"));
+        }
     }
 }

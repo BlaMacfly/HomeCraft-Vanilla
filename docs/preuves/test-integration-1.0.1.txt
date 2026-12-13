@@ -1,0 +1,67 @@
+﻿[18:47:09] copie du package v1.0.1 vers %USERPROFILE%\HomeCraftTests\wotlk-integration
+[18:47:10] liens physiques vers les données du serveur (%USERPROFILE%\Desktop\HomeCraft WoTLK\Server\Data) et le client (%USERPROFILE%\Desktop\HomeCraft WoTLK\Client)
+[18:47:31] 1. premier démarrage sur base neuve (import, bots) et création du compte AUDITA (niveau 3)
+[18:54:04]    écarts les plus longs de la console du serveur au premier démarrage :
+[18:54:04]       66 s après « [worldserver!] No guilds found in database, resetting guild cache »
+[18:54:04]       29 s après « [worldserver] >> The file '2025_05_15_01.sql' was applied to the database, but is missing in your update direc »
+[18:54:04]       12 s après « [worldserver] Initializing mod-playerbots, based on AI Playerbots by ike3 and the original Playerbots by blueb »
+[18:54:04]       10 s après « [worldserver!] [Player: Account: 922] send NULL_OPCODE »
+[18:54:04]        8 s après « [worldserver] AC> You change security level of account AUDITA to 3. »
+[18:54:04]        7 s après « [worldserver!] Creature entry (2000103) has SmartAI enabled but no SmartAI entries in the database. »
+[18:54:04]        6 s après « [worldserver!] Daemon PID: 36492 »
+[18:54:04]        5 s après « [worldserver!] Spell action 20554 not added into button 11 for player Himtain: spell not exist »
+[18:54:28] 2. suppression hors ligne du compte AUDITA, compte AUDITB intact
+[18:54:30] Démarrage de mysqld
+[18:54:33] MySQL opérationnel (PID 17836)
+[18:54:37] MySQL arrêté
+[18:54:51] Démarrage de mysqld
+[18:54:54] MySQL opérationnel (PID 8948)
+[18:54:58] MySQL arrêté
+[18:54:58] 3. bots aléatoires pendant 5 minutes
+[19:01:06] Démarrage de mysqld
+[19:01:09] MySQL opérationnel (PID 11468)
+[19:01:13] MySQL arrêté
+[19:01:13]    bots : expérience 21607 -> 32461, somme des niveaux 5238 -> 5238
+[19:01:13] 3b. fermeture forcée du launcher serveur en marche
+[19:01:51]    processus serveur restés après la fermeture forcée : 3
+[19:02:30] 4. suppression des bots (serveur arrêté) puis recréation
+[19:02:32] Démarrage de mysqld
+[19:02:34] MySQL opérationnel (PID 14468)
+[19:02:38] MySQL arrêté
+[19:05:55] Démarrage de mysqld
+[19:05:57] MySQL opérationnel (PID 33232)
+[19:06:02] MySQL arrêté
+[19:06:02] 1. monde opérationnel au premier démarrage (393 s)                          OK
+[19:06:02] 1. base créée et dumps importés                                             OK
+[19:06:02] 1. build 12340 dans build_info                                              OK
+[19:06:02] 1. compte AUDITA niveau 3                                                   OK
+[19:06:02] 1. serveur resté en service 3 min                                           OK
+[19:06:02] 1. bots créés par le serveur (54 comptes, 40 en ligne)                      OK
+[19:06:02] 1. .gm fly on en jeu : vol autorisé (SMSG_MOVE_SET_CAN_FLY)                 OK
+[19:06:02] 1. arrêt propre à la fermeture                                              OK
+[19:06:02] 1. aucun processus serveur restant                                          OK
+[19:06:02] 1. mot de passe absent des journaux                                         OK
+[19:06:02] 2. personnage de AUDITA présent avant la suppression (guid 541)             OK
+[19:06:02] 2. compte AUDITA supprimé                                                   OK
+[19:06:02] 2. AUDITA absent de la base                                                 OK
+[19:06:02] 2. AUDITB intact                                                            OK
+[19:06:02] 2. personnage 541 de AUDITA supprimé                                        OK
+[19:06:02] 2. objet d'un autre joueur portant le numéro 541 intact                     OK
+[19:06:02] 2. réapparition de créature 541 intacte                                     OK
+[19:06:02] 3. démarrage suivant plus court que le premier (328 s)                      OK
+[19:06:02] 3. serveur resté en service (charge 1,01 cœur(s), 4319 Mo)                  OK
+[19:06:02] 3. arrêt propre                                                             OK
+[19:06:02] 3. aucun processus serveur restant                                          OK
+[19:06:02] 3. les bots progressent (expérience ou niveaux)                             OK
+[19:06:02] 3b. démarrage réussi après une fermeture forcée                             OK
+[19:06:02] 3b. arrêt propre                                                            OK
+[19:06:02] 3b. aucun processus serveur restant                                         OK
+[19:06:02] 4. 540 personnages bots supprimés                                           OK
+[19:06:02] 4. serveur relancé après la suppression                                     OK
+[19:06:02] 4. arrêt propre                                                             OK
+[19:06:02] 4. bots recréés au redémarrage                                              OK
+[19:06:02] 4. personnages des joueurs intacts                                          OK
+[19:06:02] 4. aucun processus serveur restant                                          OK
+[19:06:02] journal sans ERREUR (0)                                                     OK
+[19:06:02] mot de passe absent des journaux (fin)                                      OK
+[19:06:02] TEST RÉUSSI

@@ -1,0 +1,13 @@
+﻿AVERTISSEMENT : Launcher non signé : Windows SmartScreen avertira au premier lancement.
+[19:07:00] Launcher
+[19:07:00] Serveur AzerothCore (binaires, modèles .conf.dist, extracteurs) — installation : %USERPROFILE%\Desktop\HomeCraft WoTLK
+[19:07:01]    worldserver : 956fac887db3+ 2026-10-16 09:58:05 +0200 (homecraft-1.0 branch)
+[19:07:01] Dumps des bases (compressés uniquement)
+[19:07:01] MySQL 8.4 portable allégé (sans symboles de débogage, bibliothèques de liaison ni DLL de débogage)
+[19:07:01] Runtime Visual C++ 2015-2022 à côté des programmes (déploiement local autorisé par Microsoft pour Microsoft.VC143.CRT)
+[19:07:01]    C:\BuildTools\VC\Redist\MSVC\14.44.35112\x64\Microsoft.VC143.CRT
+[19:07:01] HeidiSQL, Keira3 (exécutable officiel compilé depuis sa balise, livré inchangé), scripts d'exploitation
+[19:07:02] Documentation des joueurs
+[19:07:02] Licences et sources
+[19:07:08] Manifeste de fichiers et SHA256SUMS
+[19:07:14] Package : 467 fichiers, 890 Mo -> %USERPROFILE%\Desktop\HomeCraft WoTLK\.claude\worktrees\optimistic-solomon-a80319\Build\package\HomeCraft-Edition-WoTLK-v1.0.1

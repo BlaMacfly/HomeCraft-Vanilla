@@ -19,7 +19,7 @@
   <line x1="142" y1="128" x2="476" y2="128" stroke="#7a8ea6" stroke-width="2" marker-end="url(#f)"/>
   <text x="310" y="122" text-anchor="middle" font-size="12">1. « quelle est mon adresse publique ? »</text>
   <line x1="478" y1="150" x2="144" y2="150" stroke="#7a8ea6" stroke-width="2" marker-end="url(#f)"/>
-  <text x="310" y="168" text-anchor="middle" font-size="12" fill="#555">86.x.x.x:11012 (seule l'adresse IP est vue)</text>
+  <text x="310" y="168" text-anchor="middle" font-size="12" fill="#555">86.x.x.x:11011 (seule l'adresse IP est vue)</text>
 
   <!-- 2 invitation -->
   <line x1="142" y1="200" x2="816" y2="200" stroke="#c0504d" stroke-width="2.5" marker-end="url(#f)"/>

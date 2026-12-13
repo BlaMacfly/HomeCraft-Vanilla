@@ -358,15 +358,17 @@ pub fn launch_with(info: &ClientInfo, prefill: Option<&Prefill>) -> Result<(Chil
         mode = PrefillMode::Config { password_typed: type_password.is_some(), character };
     }
     let before = if info.is_classic() { pids_of("WowClassic.exe") } else { Vec::new() };
+    let launched = std::time::SystemTime::now();
     let child = cmd.spawn().map_err(|e| format!("{} : {e}", exe.display()))?;
     if let Some(pw) = type_password {
         let pid = child.id();
         let classic = info.is_classic();
+        let logs = info.interface_root().join("Logs");
         std::thread::spawn(move || {
             // 3.4.3 : le processus lancé est Arctium ; le jeu est le WowClassic.exe apparu après le lancement.
             let target = if classic { wait_new_pid("WowClassic.exe", &before) } else { Some(pid) };
             if let Some(t) = target {
-                type_into_login(t, &pw);
+                type_into_login(t, &logs, launched, &pw);
             }
         });
     }
@@ -415,9 +417,9 @@ fn main_window_of(pid: u32) -> Option<windows_sys::Win32::Foundation::HWND> {
 }
 
 /// Saisie du mot de passe dans l'écran de connexion du client lancé par le launcher : attend sa fenêtre (90 s au
-/// plus), laisse l'écran de connexion se charger, puis envoie les caractères et Entrée à cette fenêtre (le champ mot de
-/// passe a le focus quand le nom de compte est mémorisé). Abandon silencieux si le client se ferme.
-fn type_into_login(pid: u32, password: &str) {
+/// plus), puis que l'écran de connexion soit prêt (`wait_login_screen`), et envoie les caractères et Entrée à cette
+/// fenêtre (le champ mot de passe a le focus quand le nom de compte est mémorisé). Abandon silencieux si le client se ferme.
+fn type_into_login(pid: u32, logs: &Path, launched: std::time::SystemTime, password: &str) {
     use windows_sys::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_CHAR, WM_KEYDOWN, WM_KEYUP};
     let start = std::time::Instant::now();
     let hwnd = loop {
@@ -429,7 +431,10 @@ fn type_into_login(pid: u32, password: &str) {
         }
         std::thread::sleep(std::time::Duration::from_millis(500));
     };
-    std::thread::sleep(std::time::Duration::from_secs(LOGIN_SCREEN_DELAY_SECS));
+    wait_login_screen(logs, launched);
+    if main_window_of(pid).is_none() {
+        return;
+    }
     for u in password.encode_utf16() {
         unsafe { PostMessageW(hwnd, WM_CHAR, u as usize, 1) };
         std::thread::sleep(std::time::Duration::from_millis(15));
@@ -442,8 +447,28 @@ fn type_into_login(pid: u32, password: &str) {
     }
 }
 
-/// Délai entre l'apparition de la fenêtre du client et l'écran de connexion prêt à recevoir la saisie.
-pub const LOGIN_SCREEN_DELAY_SECS: u64 = 8;
+/// Écran de connexion prêt. Le client 3.3.5a n'écrit pas de Sound.log (client 1.12) mais `Logs\SESound.log`, avec la
+/// ligne « => Game Sound is ready. » à l'initialisation du son, puis `Logs\GlueXML.log` au chargement de l'interface de
+/// connexion (relevé sur le client wowdecomp 12340 : les deux à 10 ms d'intervalle, musique de l'écran de connexion
+/// aussitôt après). On attend les deux, écrits depuis le lancement, puis une marge d'affichage. Sans ces signaux (son
+/// désactivé, client 3.4.3 dont les journaux diffèrent), délai de secours.
+fn wait_login_screen(logs: &Path, launched: std::time::SystemTime) {
+    let fresh = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).map(|t| t >= launched).unwrap_or(false);
+    let sound = logs.join("SESound.log");
+    let glue = logs.join("GlueXML.log");
+    let start = std::time::Instant::now();
+    while start.elapsed() < std::time::Duration::from_secs(LOGIN_SCREEN_FALLBACK_SECS) {
+        if fresh(&sound) && fresh(&glue) && std::fs::read_to_string(&sound).map(|t| t.contains("Game Sound is ready")).unwrap_or(false) {
+            std::thread::sleep(std::time::Duration::from_secs(LOGIN_SCREEN_MARGIN_SECS));
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(300));
+    }
+}
+
+/// Délai de secours si le client n'écrit pas ses journaux ; marge après le signal « écran prêt ».
+pub const LOGIN_SCREEN_FALLBACK_SECS: u64 = 30;
+pub const LOGIN_SCREEN_MARGIN_SECS: u64 = 3;
 
 /// Noms des processus du jeu à fermer de force (FERMER LE JEU).
 pub fn game_process_names(info: &ClientInfo) -> &'static [&'static str] {

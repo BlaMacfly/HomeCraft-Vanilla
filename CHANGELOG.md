@@ -1,11 +1,45 @@
 # Historique — HomeCraft Edition WoTLK
 
-## 1.0.0 (en cours de validation, 2026-11-01)
+## 1.0.1 (en cours de validation, 2026-12-13)
+
+Reprend les apports de HomeCraft Edition Vanilla 1.0.1 et 1.0.2 (section 9 du cahier `12-Portage-Fonctions-1.0.md`) ;
+la 1.0.0 de cette édition n'a pas été publiée et en fait partie.
+
+- **Bouton « Low Computer »** (accueil) pour les PC modestes : serveur allégé (`MapUpdateInterval` 50, visibilité
+  60/100/150, `Instance.UnloadDelay` 5 min : clés relevées dans le `worldserver.conf.dist` du cœur), PlayerBots coupés
+  (`AiPlayerbot.Enabled = 0`, la valeur de l'onglet Modules est rétablie à la sortie du mode), MySQL réduit
+  (`innodb_buffer_pool_size` 128 Mo, `performance_schema` coupé), pont IA non démarré ; onglet PlayerBots grisé avec
+  l'infobulle « Option non disponible en mode Low Computer ».
+  Mesuré (Test-LowComputer 10/10) : worldserver 4 057 → 2 247 Mo, MySQL 1 045 → 405 Mo, monde prêt 117 → 43 s.
+- **Premier démarrage patient** : une étape longue et muette connue du module playerbots (`server::LONG_STEPS`) repousse
+  l'échéance de l'attente du monde (une heure au plus) et l'accueil l'annonce.
+- **Profils** : le mot de passe est tapé quand l'écran de connexion est prêt (signal du client 3.3.5a : `Logs\SESound.log`
+  « Game Sound is ready » et `Logs\GlueXML.log`, plus 3 s ; secours 30 s) au lieu d'un délai fixe de 8 s.
+- **Port du multijoueur : 11011** (au lieu de 11012, déjà pris par l'édition BC : Vanilla 11010, WoTLK 11011, BC 11012,
+  comme les ponts IA 15910/15911/15912) : un joueur peut héberger une partie BC et une partie WoTLK en même temps.
+- **Corrigé : suppression d'un compte serveur arrêté** : elle effaçait les lignes de toute table de `acore_characters`
+  ayant une colonne `guid`, dont `item_instance` (objets d'autres joueurs), `creature_respawn`, `gameobject_respawn`,
+  `groups`, `lfg_data`, `pet_*`. Chaque table est désormais désignée par la colonne qui porte vraiment le numéro du
+  personnage (`delete_characters`, repris de Vanilla, colonnes relevées sur le schéma AzerothCore).
+- **Corrigé : aucun bot sur une installation neuve** : le dump `acore_characters` n'a que le schéma et marque déjà
+  appliqués les fichiers de mod-playerbots, donc `playerbots_names` restait vide (« No more unused names left ») et le
+  module ne créait aucun personnage. Le package livre ces noms (bots, guildes, équipes d'arène) dans
+  `Server\Database\custom\acore_characters\`, importés avec les bases.
+- **Corrigé : démarrage impossible après une fermeture forcée du launcher** (« le port 3725 est déjà utilisé ») :
+  authserver et worldserver restés en marche depuis cette installation sont arrêtés au démarrage suivant, et MySQL
+  restée en marche est reprise en main (repris de Vanilla ; chemins comparés canonisés à cause de la jonction `C:\hcw`).
+- **Launcher sans dépendance au runtime Visual C++** (CRT liée statiquement) ; le package livre le runtime redistribuable
+  à côté du serveur et de MySQL (Test-Dependencies).
+- **Version portable** : `Build\New-Package.ps1` (sans client, sans `Server\Data`, sans `UserData`, sans `.conf` générés ;
+  dumps compressés seulement, MySQL sans symboles de débogage), `LISEZMOI.txt`, `Tests\Test-Integration.ps1` (base neuve),
+  `Tests\Test-Dependencies.ps1`, `Tests\Test-LowComputer.ps1` ; le client de test journalise l'autorisation de vol (`.gm fly`).
+
+## 1.0.0 (non publiée, intégrée à la 1.0.1 ; 2026-11-01)
 
 Portage des fonctions de HomeCraft Edition Vanilla 1.0. Statut de chaque fonction : `docs/IMPLEMENTATION_VALIDATION.md`.
 
 - **Multijoueur intégré** : partie privée entre amis dans le launcher (Noise sur TCP, invitations `HC2-` révocables, UPnP,
-  perçage de NAT STUN/QUIC avec code de réponse `HCR-`), port 11012 ; seuls l'authentification et le monde de l'hôte sont
+  perçage de NAT STUN/QUIC avec code de réponse `HCR-`), port 11011 ; seuls l'authentification et le monde de l'hôte sont
   joignables ; l'invité joue « en local » par 127.0.0.1:3725/8086 (client 3.3.5a, ou HermesProxy pour le 3.4.3).
 - **Multiboxing** et **pas de déconnexion pour inactivité** : options `HomeCraft.AllowMultipleSessionsPerAccount`,
   `HomeCraft.MaxSessionsPerAccount`, `HomeCraft.DisableAfkKick` (onglet Monde, groupe Sessions), correctif du cœur

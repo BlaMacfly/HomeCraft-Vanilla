@@ -46,6 +46,8 @@ pub struct Settings {
     pub hermes_args: String,
     /// Langue de l'interface : "fr" ou "en"
     pub language: String,
+    /// Mode « Low Computer » : serveur allégé pour les PC modestes, PlayerBots coupés (server::LOW_COMPUTER_WORLD)
+    pub low_computer: bool,
 }
 
 impl Default for Settings {
@@ -65,11 +67,17 @@ impl Default for Settings {
             realm_name: crate::paths::REALM_NAME.into(),
             hermes_args: String::new(),
             language: "fr".into(),
+            low_computer: false,
         }
     }
 }
 
 impl Settings {
+    /// PlayerBots réellement actifs : des bots demandés, et jamais en mode Low Computer.
+    pub fn bots_active(&self) -> bool {
+        self.random_bots > 0 && !self.low_computer
+    }
+
     pub fn load(path: &Path) -> Settings {
         let mut s: Settings = std::fs::read_to_string(path).ok().and_then(|t| serde_json::from_str(t.trim_start_matches('\u{feff}')).ok()).unwrap_or_default();
         s.random_bots = s.random_bots.min(MAX_RANDOM_BOTS);

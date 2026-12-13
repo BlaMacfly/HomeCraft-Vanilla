@@ -38,6 +38,8 @@ const CMSG_LOGOUT_REQUEST: u32 = 0x04B;
 const SMSG_LOGOUT_RESPONSE: u16 = 0x04C;
 const SMSG_LOGOUT_COMPLETE: u16 = 0x04D;
 const SMSG_TIME_SYNC_REQ: u16 = 0x390;
+const SMSG_MOVE_SET_CAN_FLY: u16 = 0x343;
+const SMSG_MOVE_UNSET_CAN_FLY: u16 = 0x344;
 const CMSG_TIME_SYNC_RESP: u32 = 0x391;
 
 const AUTH_OK: u8 = 0x0C;
@@ -432,6 +434,12 @@ fn log_chat(p: &Packet) -> bool {
 
 fn handle_misc(w: &mut World, p: &Packet) {
     log_chat(p);
+    // .gm fly on/off : le serveur autorise ou retire le vol au personnage.
+    if p.opcode == SMSG_MOVE_SET_CAN_FLY {
+        event("can_fly on");
+    } else if p.opcode == SMSG_MOVE_UNSET_CAN_FLY {
+        event("can_fly off");
+    }
     if p.opcode == SMSG_TIME_SYNC_REQ && p.body.len() >= 4 {
         let mut b = p.body[0..4].to_vec();
         let ticks = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u32).unwrap_or(0);

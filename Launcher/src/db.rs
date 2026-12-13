@@ -13,6 +13,83 @@ use std::time::{Duration, Instant};
 
 pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
+/// Tables de `acore_characters` (schéma AzerothCore, modules du royaume compris) reliées à un personnage par une colonne
+/// qui n'est pas la `guid` d'une table `character_*`. Relevé sur `acore_characters_schema.sql` (2026-12-13).
+const CHARACTER_LINKS: &[(&str, &str)] = &[
+    ("character_pet", "owner"),
+    ("character_pet_declinedname", "owner"),
+    ("character_social", "friend"),
+    ("item_instance", "owner_guid"),
+    ("item_refund_instance", "player_guid"),
+    ("corpse", "guid"), // « Character Global Unique Identifier » dans AzerothCore
+    ("auctionhouse", "itemowner"),
+    ("group_member", "memberGuid"),
+    ("guild_member", "guid"),
+    ("guild_member_withdraw", "guid"),
+    ("arena_team_member", "guid"),
+    ("battleground_deserters", "guid"),
+    ("petition_sign", "playerguid"),
+    ("petition", "ownerguid"),
+    ("gm_ticket", "playerGuid"),
+    ("mail_server_character", "guid"),
+    ("custom_transmogrification", "Owner"),
+    ("custom_transmogrification_sets", "Owner"),
+    ("mythic_plus_char_level", "guid"),
+    ("mythic_plus_keystone_timer", "guid"),
+    ("mod_ollama_chat_history", "player_guid"),
+];
+
+/// Supprime des personnages et ce qui leur appartient dans `acore_characters`. Chaque table est désignée par la colonne
+/// qui porte vraiment le numéro du personnage : dans `item_instance`, `creature_respawn`, `gameobject_respawn`, `groups`,
+/// `group_member`, `lfg_data` ou `pet_*`, la colonne `guid` est le numéro d'un objet, d'une créature, d'un objet du
+/// monde, d'un groupe ou d'un familier (les effacer par `guid` détruirait les données d'autres joueurs). Les tables
+/// `character_*` sont, elles, indexées par le personnage. Repris de l'édition Vanilla 1.0.
+pub fn delete_characters(c: &mut Conn, guids: &[u32]) -> Result<(), String> {
+    if guids.is_empty() {
+        return Ok(());
+    }
+    let err = |e: mysql::Error| e.to_string();
+    let list = guids.iter().map(|g| g.to_string()).collect::<Vec<_>>().join(",");
+    let columns: Vec<(String, String)> = c
+        .query(format!("SELECT table_name, column_name FROM information_schema.columns WHERE table_schema='{DB_CHARACTERS}'"))
+        .map_err(err)?;
+    let has = |t: &str, col: &str| columns.iter().any(|(a, b)| a == t && b == col);
+    let mut sql: Vec<String> = Vec::new();
+    if has("character_pet", "owner") && has("character_pet", "id") {
+        let pets: Vec<u32> = c.query(format!("SELECT id FROM {DB_CHARACTERS}.character_pet WHERE owner IN ({list})")).map_err(err)?;
+        if !pets.is_empty() {
+            let pet_list = pets.iter().map(|g| g.to_string()).collect::<Vec<_>>().join(",");
+            for t in ["pet_aura", "pet_spell", "pet_spell_cooldown"] {
+                if has(t, "guid") {
+                    sql.push(format!("DELETE FROM {DB_CHARACTERS}.`{t}` WHERE guid IN ({pet_list})"));
+                }
+            }
+        }
+    }
+    if has("mail", "receiver") {
+        if has("mail_items", "mail_id") {
+            sql.push(format!("DELETE FROM {DB_CHARACTERS}.mail_items WHERE mail_id IN (SELECT id FROM {DB_CHARACTERS}.mail WHERE receiver IN ({list}))"));
+        }
+        sql.push(format!("DELETE FROM {DB_CHARACTERS}.mail WHERE receiver IN ({list})"));
+    }
+    let mut own_tables: Vec<&str> = columns.iter().filter(|(t, col)| col == "guid" && t.starts_with("character_")).map(|(t, _)| t.as_str()).collect();
+    own_tables.sort_unstable();
+    own_tables.dedup();
+    for t in own_tables {
+        sql.push(format!("DELETE FROM {DB_CHARACTERS}.`{t}` WHERE guid IN ({list})"));
+    }
+    for (t, col) in CHARACTER_LINKS {
+        if has(t, col) {
+            sql.push(format!("DELETE FROM {DB_CHARACTERS}.`{t}` WHERE `{col}` IN ({list})"));
+        }
+    }
+    sql.push(format!("DELETE FROM {DB_CHARACTERS}.characters WHERE guid IN ({list})"));
+    for s in sql {
+        c.query_drop(&s).map_err(|e| format!("{e} ({s})"))?;
+    }
+    Ok(())
+}
+
 #[derive(Clone)]
 pub struct MySql {
     layout: Layout,
@@ -50,6 +127,32 @@ pub fn sql_literal(v: &str) -> String {
 pub fn is_read_statement(sql: &str) -> bool {
     let head = sql.trim_start().to_ascii_uppercase();
     head.starts_with("SELECT") || head.starts_with("SHOW") || head.starts_with("DESCRIBE") || head.starts_with("EXPLAIN") || head.starts_with("DESC ")
+}
+
+/// Processus nommés `names` (sans `.exe`) dont l'exécutable est dans `dir` : (nom, pid). Les chemins sont comparés
+/// canonisés, car les serveurs sont lancés par la jonction `C:\hcw` et Windows peut rapporter un nom court (HOMECR~2) ;
+/// un serveur d'une autre installation (autre dossier) n'est jamais retenu.
+pub fn processes_from(names: &[&str], dir: &Path) -> Vec<(String, u32)> {
+    let Ok(base) = std::fs::canonicalize(dir) else { return Vec::new() };
+    let script = format!(
+        "Get-Process -Name {} -ErrorAction SilentlyContinue | Where-Object {{ $_.Path }} | ForEach-Object {{ \"$($_.Name)|$($_.Id)|$($_.Path)\" }}",
+        names.join(",")
+    );
+    let out = Command::new("powershell.exe")
+        .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", &script])
+        .creation_flags(CREATE_NO_WINDOW)
+        .stdin(Stdio::null())
+        .output();
+    let Ok(out) = out else { return Vec::new() };
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .filter_map(|l| {
+            let mut it = l.trim().splitn(3, '|');
+            let (name, pid, path) = (it.next()?, it.next()?.parse::<u32>().ok()?, it.next()?);
+            let exe = std::fs::canonicalize(path).ok()?;
+            exe.starts_with(&base).then(|| (name.to_string(), pid))
+        })
+        .collect()
 }
 
 pub fn port_open(port: u16) -> bool {
@@ -113,6 +216,11 @@ impl MySql {
         self.layout.my_ini()
     }
 
+    /// Mode Low Computer enregistré (settings.json), relu à chaque écriture de my.ini.
+    fn low_computer(&self) -> bool {
+        crate::settings::Settings::load(&self.layout.settings_file()).low_computer
+    }
+
     /// my.ini géré : régénéré à chaque démarrage, aucune donnée personnelle dedans. Mêmes réglages que Tools/Start-Database.ps1.
     pub fn write_my_ini(&self) -> Result<(), String> {
         let l = &self.layout;
@@ -124,8 +232,12 @@ impl MySql {
         let ini = format!(
             "[mysqld]\nbasedir={base}\ndatadir={data}\nport={port}\nbind-address=127.0.0.1\nmysqlx=OFF\nskip-name-resolve\n\
 max_allowed_packet=1G\ncharacter-set-server=utf8mb4\ncollation-server=utf8mb4_unicode_ci\n\
-innodb_buffer_pool_size=1G\ninnodb_redo_log_capacity=512M\ninnodb_flush_log_at_trx_commit=2\nsql_mode=NO_ENGINE_SUBSTITUTION\n\
-log_error={log}\npid-file={pid}\nlog_bin=OFF\n\n[client]\nport={port}\ndefault-character-set=utf8mb4\n",
+innodb_buffer_pool_size={pool}\ninnodb_redo_log_capacity=512M\ninnodb_flush_log_at_trx_commit=2\nsql_mode=NO_ENGINE_SUBSTITUTION\n\
+{low}log_error={log}\npid-file={pid}\nlog_bin=OFF\n\n[client]\nport={port}\ndefault-character-set=utf8mb4\n",
+            // Mode Low Computer : base réduite (cache InnoDB 128 Mo au lieu de 1 Go, performance_schema coupé : environ
+            // 200 Mo de moins pour MySQL 8).
+            pool = if self.low_computer() { "128M" } else { "1G" },
+            low = if self.low_computer() { "performance_schema=OFF\n" } else { "" },
             base = Layout::conf_path(&l.mysql_dir()),
             data = Layout::conf_path(&l.db_data()),
             port = DB_PORT,
@@ -180,6 +292,12 @@ log_error={log}\npid-file={pid}\nlog_bin=OFF\n\n[client]\nport={port}\ndefault-c
     }
 
     /// Santé réelle : port ouvert ET requête aboutie.
+    /// MySQL lancée depuis le dossier `Server\Database\mysql` de cette installation (restée en marche après une
+    /// fermeture forcée du launcher).
+    pub fn running_from_this_install(&self) -> bool {
+        !processes_from(&["mysqld"], &self.layout.mysql_bin()).is_empty()
+    }
+
     pub fn ping(&self) -> bool {
         if !port_open(DB_PORT) {
             return false;
@@ -550,17 +668,7 @@ ALTER USER 'root'@'127.0.0.1' IDENTIFIED BY '{pw}';\nGRANT ALL PRIVILEGES ON *.*
             return Err(format!("compte {username} introuvable"));
         };
         let guids: Vec<u32> = c.query(format!("SELECT guid FROM {DB_CHARACTERS}.characters WHERE account={id}")).map_err(err)?;
-        if !guids.is_empty() {
-            let list = guids.iter().map(|g| g.to_string()).collect::<Vec<_>>().join(",");
-            let tables: Vec<String> = c
-                .query(format!("SELECT table_name FROM information_schema.columns WHERE table_schema='{DB_CHARACTERS}' AND column_name='guid' AND table_name<>'characters'"))
-                .map_err(err)?;
-            for t in tables {
-                let _ = c.query_drop(format!("DELETE FROM {DB_CHARACTERS}.`{t}` WHERE guid IN ({list})"));
-            }
-            let _ = c.query_drop(format!("DELETE FROM {DB_CHARACTERS}.item_instance WHERE owner_guid IN ({list})"));
-            c.query_drop(format!("DELETE FROM {DB_CHARACTERS}.characters WHERE guid IN ({list})")).map_err(err)?;
-        }
+        delete_characters(&mut c, &guids)?;
         for sql in [
             format!("DELETE FROM {DB_AUTH}.account_access WHERE id={id}"),
             format!("DELETE FROM {DB_AUTH}.account_banned WHERE id={id}"),

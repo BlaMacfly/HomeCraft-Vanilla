@@ -1,7 +1,7 @@
 //! HomeCraft Multijoueur : réseau privé entre un hôte et ses invités, entièrement dans le launcher (aucun programme
 //! externe).
 //!
-//! Principe : l’hôte écoute sur un port TCP (11012 par défaut pour l’édition WoTLK — Vanilla 11010, BC 11011 —, ouvert automatiquement sur la box par UPnP si possible).
+//! Principe : l’hôte écoute sur un port TCP (11011 par défaut pour l’édition WoTLK — Vanilla 11010, BC 11012 —, ouvert automatiquement sur la box par UPnP si possible).
 //! Chaque invitation contient un identifiant et une clé aléatoires propres à un joueur (32 octets), une date
 //! d'expiration et les adresses de l'hôte ; rien de persistant : la clé n'existe que le temps de la partie, chez l'hôte
 //! et dans le code transmis à ce joueur, et l'hôte peut la révoquer à tout moment.
@@ -28,7 +28,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 /// Port TCP (et UDP pour le perçage de NAT) de l’hôte, propre à l’édition : les trois éditions peuvent héberger en même temps.
-pub const LISTEN_PORT: u16 = 11_012;
+pub const LISTEN_PORT: u16 = 11_011;
 const MAGIC: &[u8; 4] = b"HCL1";
 const NOISE: &str = "Noise_NNpsk0_25519_ChaChaPoly_BLAKE2s";
 const CODE_PREFIX: &str = "HC2-";

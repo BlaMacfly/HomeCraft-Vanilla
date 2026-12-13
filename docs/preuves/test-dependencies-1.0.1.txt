@@ -1,0 +1,2 @@
+﻿[19:07:22] 73 fichiers vérifiés dans %USERPROFILE%\Desktop\HomeCraft WoTLK\.claude\worktrees\optimistic-solomon-a80319\Build\package\HomeCraft-Edition-WoTLK-v1.0.1
+[19:07:22] TEST RÉUSSI : aucune dépendance à un runtime Visual C++ installé

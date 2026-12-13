@@ -1,0 +1,32 @@
+﻿[19:10:35] 0. miroir du client (%USERPROFILE%\Desktop\HomeCraft WoTLK\Client -> %USERPROFILE%\HomeCraftTests\wotlk\Client)
+[19:10:35]    OK 0. miroir du client créé (liens physiques)
+[19:10:36] 1. serveur, compte PROFMYT et personnage Progvhbt
+[19:11:36]    OK 1. compte et personnage créés
+[19:11:36] 2. profil « TestProfil » et lancement du client
+[19:12:14]    OK 2. jeu lancé par le profil (journal : compte prérempli, personnage présélectionné, mot de passe saisi)
+[19:12:14]    OK 2b. Config.wtf : accountName, lastCharacterIndex et realmList 127.0.0.1:3725
+[19:12:14] 3. attente de la connexion du client (90 s au plus)
+[19:12:21]    capture : World of Warcraft
+[19:12:21]    OK 3. authentification du compte réussie après le lancement (acore_auth.account.last_login mis à jour)
+[19:12:29]    OK 4. mot de passe introuvable en clair dans 125 fichiers (journaux, UserData, configurations, WTF)
+OK       0. miroir du client créé (liens physiques)
+OK       1. compte et personnage créés
+OK       2. jeu lancé par le profil (journal : compte prérempli, personnage présélectionné, mot de passe saisi)
+OK       2b. Config.wtf : accountName, lastCharacterIndex et realmList 127.0.0.1:3725
+OK       3. authentification du compte réussie après le lancement (acore_auth.account.last_login mis à jour)
+OK       4. mot de passe introuvable en clair dans 125 fichiers (journaux, UserData, configurations, WTF)
+Dossier du test : %USERPROFILE%\HomeCraftTests\wotlk\Logs\profiles-test
+Profils : tout est conforme
+
+--- Chronologie (launcher.log de la copie et Logs du client miroir) ---
+19:12:11 monde opérationnel sur 127.0.0.1:8086
+19:12:13 jeu lancé : client 3.3.5a, profil « TestProfil » : compte prérempli (Config.wtf), personnage présélectionné, mot de passe saisi dans la fenêtre du client
+Client\Logs\cpu.log créé 19:12:14
+Client\Logs\gx.log créé 19:12:14
+Client\Logs\SESound.log créé 19:12:15
+Client\Logs\GlueXML.log créé 19:12:15
+Client\Logs\connection.log créé 19:12:19
+SESound.log : 12/13 19:12:15.306  => Version 3.3.5 (12340) Jun 24 2010
+SESound.log : 12/13 19:12:15.356   - FMOD version 00040907 detected
+SESound.log : 12/13 19:12:15.533  => Game Sound is ready.
+Capture (écran de sélection du personnage « Progvhbt », royaume HomeCraft) conservée hors du dépôt (images du jeu) : %USERPROFILE%\HomeCraftTests\wotlk\Logs\profiles-test\jeu-profil.png

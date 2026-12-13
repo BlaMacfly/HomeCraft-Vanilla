@@ -1,0 +1,103 @@
+HOMECRAFT EDITION WoTLK — version portable
+==========================================
+
+Édition personnelle de World of Warcraft: Wrath of the Lich King (3.3.5a) jouable en solo, dans un
+monde peuplé de bots qui jouent comme des joueurs (module mod-playerbots), sur le cœur du royaume
+« The Kingdom of Sylvania » (AzerothCore). Serveur local automatisé : aucun terminal, aucune
+compilation, aucun port à ouvrir.
+
+CE QUE CONTIENT CE SUPPORT
+--------------------------
+- HomeCraft Edition WoTLK.exe : le launcher (un seul fichier).
+- Server\ : serveur AzerothCore avec mod-playerbots et les modules du royaume (authserver,
+  worldserver, extracteurs), MySQL 8.4 portable, base du monde (dumps compressés).
+- Tools\HeidiSQL\ et Tools\Keira3\ : explorateur de base de données et éditeur du monde (boutons
+  dans l'onglet « Base de données »).
+- Documentation\ : manuel d'utilisation complet avec schémas, liste des commandes MJ.
+- LICENCES\ : licences de chaque composant et sources (GPL/AGPL) ; Sources\ : code du launcher et
+  correctifs du serveur.
+- SHA256SUMS.txt et Build\files-manifest.json : empreintes de tous les fichiers (vérification).
+
+CE QU'IL NE CONTIENT PAS (et ne contiendra jamais)
+--------------------------------------------------
+Le client World of Warcraft. Il appartient à Blizzard Entertainment et n'est pas redistribué.
+Vous devez fournir le vôtre : un client 3.3.5a (build 12340), par exemple en français
+(Wow.exe, ou le client open source wowdecomp, et le dossier Data). Les données du serveur
+(cartes, collisions) sont extraites de VOTRE client au premier démarrage.
+
+INSTALLATION
+------------
+1. Copiez tout le contenu du support dans un dossier de votre disque dur, par exemple
+   C:\Jeux\HomeCraft Edition WoTLK\. Prévoyez environ 10 Go d'espace libre (base de données,
+   données extraites du client, cartes de déplacement).
+2. Placez votre client 3.3.5a dans le sous-dossier Client\ du dossier copié (ou indiquez son
+   dossier dans Paramètres) : le launcher le détecte tout seul.
+3. Ouvrez « HomeCraft Edition WoTLK.exe » et cliquez sur JOUER. Le premier démarrage prépare la
+   base de données, extrait les données de votre client et prépare les bots (de 20 minutes à une
+   heure selon le PC, une seule fois, progression affichée sur l'accueil). Les suivants prennent
+   une à deux minutes.
+4. Créez votre compte dans l'onglet « Comptes » du launcher (niveau MJ 2 ou 3 pour les commandes
+   de maître de jeu), puis connectez-vous dans le jeu.
+
+Windows peut afficher « Éditeur inconnu » (SmartScreen) au premier lancement : « Informations
+complémentaires » puis « Exécuter quand même ».
+
+JOUER EN SOLO
+-------------
+Le monde est peuplé de bots (40 par défaut, réglable dans l'onglet « PlayerBots ») qui montent
+de niveau, font leurs quêtes, vont en donjon et forment des groupes. Invitez un bot dans votre
+groupe (/inviter Nom) : il vous suit et combat avec vous. L'onglet « PlayerBots » du launcher
+rappelle les commandes. Onglet « Monde » : expérience, butin, règles du royaume ; onglet
+« Modules » : modules du royaume activables à volonté.
+
+NOUVEAUTÉS DE LA VERSION 1.0
+----------------------------
+- Multijoueur (onglet « Multijoueur ») : jouez avec vos amis sur votre serveur, par une liaison
+  chiffrée intégrée au launcher ; invitations personnelles, limitées dans le temps et révocables ;
+  vos amis n'atteignent que le jeu, jamais la base de données ni votre PC.
+- Plusieurs personnages d'un même compte en même temps, et pas de déconnexion pour inactivité
+  (onglet « Monde », groupe Sessions).
+- Profils : un clic lance le jeu avec votre compte et votre personnage préférés (mot de passe
+  facultatif, chiffré pour votre session Windows, tapé quand l'écran de connexion est prêt).
+- IA des bots (onglet « PlayerBots ») : les bots vous répondent avec un modèle de langage local
+  (LM Studio, Ollama) ou en ligne ; désactivée par défaut.
+- Interface du launcher en français ou en anglais (Paramètres).
+
+NOUVEAUTÉ DE LA VERSION 1.0.1 : PC MODESTE (4 Go DE MÉMOIRE)
+-------------------------------------------------------------
+Si le jeu se ferme pendant le chargement du monde, ou si tout est très lent, activez le bouton
+« Low Computer » sur l'accueil du launcher, puis démarrez (ou redémarrez) le serveur : serveur
+allégé, base de données réduite et bots désactivés (onglet PlayerBots grisé). Un second clic sur
+le bouton revient au mode normal. Détail et mesures dans le manuel.
+
+SAUVEGARDES
+-----------
+Onglet « Sauvegardes » du launcher : archives horodatées dans UserData\Sauvegardes, vérifiées
+par empreinte, restauration avec confirmation et sauvegarde de sécurité automatique.
+Le dossier UserData\ contient vos personnages : conservez-le lors d'une réinstallation.
+
+VÉRIFIER LA COPIE
+-----------------
+Bouton « VÉRIFIER LES FICHIERS » du launcher (compare chaque fichier à Build\files-manifest.json),
+ou, dans PowerShell, depuis le dossier copié :
+  Get-FileHash -Algorithm SHA256 (Get-Content SHA256SUMS.txt | ForEach-Object { ($_ -split '  ',2)[1] })
+
+AIDE ET COMMUNAUTÉ
+------------------
+Questions, retours et entraide : serveur Discord https://discord.gg/M34APTbZ8R
+Projet : https://github.com/BlaMacfly/HomeCraft-Vanilla (branche HomeCraft-WoTLK)
+
+MANUEL
+------
+Le manuel d'utilisation complet est dans Documentation\Manuel-Utilisateur.md (texte lisible avec
+le Bloc-notes ou tout éditeur ; Markdown).
+
+LICENCES
+--------
+HomeCraft Edition WoTLK (launcher, scripts, documentation, nom et logo) : licence d'utilisation
+propriétaire, voir LICENCE.txt. Composants tiers, régis par leurs propres licences : AzerothCore
+(GPL-2.0), mod-playerbots (AGPL-3.0), MySQL (GPL-2.0), OpenSSL (Apache-2.0), HeidiSQL (GPL-2.0),
+Keira3 (AGPL-3.0), bibliothèques Rust (MIT/Apache-2.0…). Détail et liens vers les sources :
+LICENCES\SOURCES.md.
+World of Warcraft est une marque de Blizzard Entertainment, Inc. ; HomeCraft est une création
+indépendante, sans lien avec Blizzard.

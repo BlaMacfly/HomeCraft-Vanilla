@@ -82,7 +82,7 @@ Remove-Item Env:HOMECRAFT_NET_CODE_DIR
 $hlog = Join-Path $HostRoot 'Logs\launcher.log'
 $hnet = Join-Path $HostRoot 'Logs\network\homecraft-network.log'
 $ready = Wait-Until { (Test-Path (Join-Path $work 'Joueur.txt')) -and ((Test-Port $Layout.WorldPort)) -and ("$(Invoke-Sql -AsRoot -Query "SELECT COUNT(*) FROM acore_auth.account WHERE username='$gAcct'")".Trim() -eq '1') } 1500
-Record '1. hôte prêt : serveur, compte invité, partie ouverte sur 11012, code HC2-' ($ready -and ((Get-Content (Join-Path $work 'Joueur.txt') -Raw) -match '^HC2-') -and (Log-Has $hnet 'partie ouverte sur le port 11012'))
+Record '1. hôte prêt : serveur, compte invité, partie ouverte sur 11011, code HC2-' ($ready -and ((Get-Content (Join-Path $work 'Joueur.txt') -Raw) -match '^HC2-') -and (Log-Has $hnet 'partie ouverte sur le port 11011'))
 if (-not $ready) { throw "hôte non prêt" }
 $code = (Get-Content (Join-Path $work 'Joueur.txt') -Raw).Trim()
 $inv = Decode-Invite $code
@@ -92,7 +92,7 @@ Record '1b. code : clé propre à ce joueur (32 octets), identifiant, adresse(s)
 Write-Step "2. connexion non autorisée au port de l'hôte"
 $rejected = $false
 try {
-    $c = New-Object Net.Sockets.TcpClient; $c.Connect('127.0.0.1', 11012)
+    $c = New-Object Net.Sockets.TcpClient; $c.Connect('127.0.0.1', 11011)
     $s = $c.GetStream(); $s.ReadTimeout = 15000
     $junk = [Text.Encoding]::ASCII.GetBytes("GET / HTTP/1.0`r`n`r`n" + ('x' * 64)); $s.Write($junk, 0, $junk.Length)
     $buf = New-Object byte[] 16; $n = $s.Read($buf, 0, 16); $rejected = ($n -eq 0); $c.Close()
@@ -127,7 +127,7 @@ $lost = Wait-Until { Log-Has $gnet 'liaison avec l''hôte perdue' } 60
 Stop-L $guestP
 Start-Sleep 3
 $left = @(Get-Process | Where-Object { $_.Path -and ($_.Path.StartsWith($HostRoot, [StringComparison]::OrdinalIgnoreCase) -or $_.Path.StartsWith($GuestRoot, [StringComparison]::OrdinalIgnoreCase)) }).Count
-$portFree = -not (Get-NetTCPConnection -LocalPort 11012, 13725, 18086 -State Listen -ErrorAction SilentlyContinue)
+$portFree = -not (Get-NetTCPConnection -LocalPort 11011, 13725, 18086 -State Listen -ErrorAction SilentlyContinue)
 Record '5. fermeture de l''hôte détectée par l''invité ; aucun processus ni port d''écoute résiduel' ($lost -and $left -eq 0 -and $portFree)
 Remove-Item Env:HC_TEST_PASS
 
