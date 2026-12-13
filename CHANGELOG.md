@@ -5,6 +5,21 @@
 Portage des ajouts 1.0.1 et 1.0.2 de l'édition Vanilla (section 9 de `..\HomeCraft\Documentation\12-Portage-Fonctions-1.0.md`).
 Preuves : `docs/IMPLEMENTATION_VALIDATION.md`.
 
+- **Le vrai client 2.4.3 peut enfin se connecter** : le `Wow.exe` 2.4.3 repackagé couramment diffusé (fichier
+  2.4.3.8606) s'annonce au serveur en build **8610** (constaté par capture du paquet d'authentification) ; mangos-tbc
+  n'acceptait que 8606 et répondait « version invalide » : le jeu affichait « Déconnecté du serveur » après le mot de
+  passe, avec toutes les versions précédentes. `homecraft.patch` accepte 8610 comme un 2.4.3 (même protocole), le
+  royaume déclare `8606 8610`. Prouvé de bout en bout : profil lancé, mot de passe tapé par le launcher, compte
+  authentifié sans saisie (`Tests/Test-Profiles.ps1`). **Serveur recompilé** (`Build/Build-Cmangos.ps1`).
+- **Suppression de compte et des bots sans dommage pour les autres joueurs** : la suppression hors ligne effaçait les
+  lignes de toutes les tables ayant une colonne `guid` ; or dans `item_instance`, `creature_respawn`,
+  `gameobject_respawn`, `corpse`, `item_loot` ou `pet_*`, ce `guid` est le numéro d'un objet, d'une créature ou d'un
+  familier : supprimer un compte (ou « Supprimer tous les bots ») pouvait effacer un objet d'un autre personnage ou
+  l'état de réapparition d'une créature (trouvé par `Tests/Test-Integration.ps1`). Repris du Vanilla 1.0
+  (`delete_characters`), étendu au schéma TBC : équipes d'arène et banque de guilde des personnages supprimés.
+- **Launcher sans dépendance au « Visual C++ Redistributable »** : il exigeait `VCRUNTIME140.dll` (absent d'un Windows
+  neuf) ; bibliothèque C liée statiquement (`Launcher/.cargo/config.toml`, comme le Vanilla 0.9.17), vérifié par
+  `Tests/Test-Dependencies.ps1`.
 - **Bouton « Low Computer »** sur l'accueil, pour les PC de 4 Go : `MapUpdateInterval` 200, `GridCleanUpDelay` 60000,
   distances de visibilité 60 / 100 / 200 m (continents, instances, champs de bataille et arènes ; clés relevées dans le
   `mangosd.conf.dist` de mangos-tbc, vérifiées par un test unitaire), PlayerBots désactivés, MariaDB 128 Mo, pont IA non
@@ -19,7 +34,7 @@ Preuves : `docs/IMPLEMENTATION_VALIDATION.md`.
   8,2 s) ; saisie 3 s après ce signal, secours à 30 s (avant : délai fixe de 8 s). Le launcher ne tape plus rien tant que
   les cinématiques d'introduction n'ont pas été vues (`movie` / `expansionMovie`) : au premier lancement, le client joue
   le logo Blizzard puis le film de TBC avant l'écran de connexion (toujours en vidéo 34 s après le lancement).
-- **Package** : `Build/New-Package.ps1 -DataRoot` (binaires pris dans l'installation, sources dans le dépôt), refus d'un
+- **Package** : `Build/New-Package.ps1 -DataRoot` et `-ServerBuild` (programmes d'une compilation plus récente) (binaires pris dans l'installation, sources dans le dépôt), refus d'un
   `mangosd.exe` qui ne serait pas le core compilé par HomeCraft ; `LICENCES\SOURCES.md` décrit enfin le core compilé avec
   ses deux correctifs, Boost et zlib (il annonçait encore le build officiel « livré tel quel »).
 - **Scripts du package** : `Tools\Scripts\Common.ps1` trouve la racine de l'installation (avant, dans le package, il la

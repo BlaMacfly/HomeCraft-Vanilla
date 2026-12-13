@@ -1,11 +1,11 @@
-﻿[14:32:53] 1. compte PROFUCGW et personnage Profgjymo (client 2.4.3)
-[14:34:19]    OK 1. compte et personnage prêts
-[14:34:25] 2. lancement du client par le profil (mot de passe enregistré, chiffré DPAPI)
-[14:37:46]    ÉCHEC 2. client lancé par le profil, compte authentifié sans saisie (client 2.4.3)
-[14:37:46]    OK 2a. journal : mot de passe saisi par le launcher
-[14:37:46]    OK 2b. accountName écrit dans Config.wtf
-[14:37:46]    ÉCHEC 2c. personnage préféré présélectionné (lastCharacterIndex = 0)
-[14:37:46]    OK 2d. journal : personnage présélectionné, mot de passe jamais écrit
-[14:37:52] 3. recherche du mot de passe en clair
-[14:37:53]    OK 3. mot de passe introuvable en clair dans 94 fichiers
-2 échec(s)
+﻿[15:30:25] 1. compte PROFQAMV et personnage Profzcxmi (client 2.4.3 ; client du protocole en build 8610)
+[15:33:00]    OK 1. compte et personnage prêts (build 8610 accepté par realmd et mangosd)
+[15:33:06] 2. lancement du client par le profil (mot de passe enregistré, chiffré DPAPI)
+[15:34:20]    OK 2. client lancé par le profil, compte authentifié sans saisie (client 2.4.3)
+[15:34:20]    OK 2a. journal : mot de passe saisi par le launcher
+[15:34:20]    OK 2b. accountName écrit dans Config.wtf
+[15:34:20]    OK 2c. personnage préféré présélectionné (lastCharacterIndex = 0)
+[15:34:20]    OK 2d. journal : personnage présélectionné, mot de passe jamais écrit
+[15:34:27] 3. recherche du mot de passe en clair
+[15:34:27]    OK 3. mot de passe introuvable en clair dans 99 fichiers
+Profils (client 2.4.3) : tout est conforme

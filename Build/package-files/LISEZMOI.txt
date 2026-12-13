@@ -21,8 +21,9 @@ CE QUE CONTIENT CE DOSSIER
 
 CE QU'IL NE CONTIENT PAS (et ne contiendra jamais)
 --------------------------------------------------
-Le client World of Warcraft 2.4.3 (build 8606), version française. Il appartient à Blizzard
-Entertainment et n'est pas redistribué. Vous devez fournir le vôtre : un dossier contenant
+Le client World of Warcraft 2.4.3 (build 8606, ou 8610 pour les clients repackagés), version
+française. Il appartient à Blizzard Entertainment et n'est pas redistribué. Vous devez fournir
+le vôtre : un dossier contenant
 WoW.exe, Data\ (common.MPQ, expansion.MPQ, patch.MPQ, patch-2.MPQ) et Data\frFR\.
 
 INSTALLATION

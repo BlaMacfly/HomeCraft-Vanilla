@@ -1,0 +1,52 @@
+﻿[16:16:04] copie du package v1.0.1 vers C:\Users\Marty\AppData\Local\Temp\hc-bc-integration
+[16:16:05] liens physiques vers les données serveur (C:\Users\Marty\HomeCraftTests\bc\Server\Data) et le client 
+(C:\Users\Marty\HomeCraftTests\bc\Client)
+[16:16:27] 1. premier démarrage sur base neuve et création du compte AUDITA (MJ 3)
+[16:39:34]    premier démarrage et création du compte : 23 min
+[16:39:42] 2. suppression hors ligne du compte AUDITA, données d'un autre compte intactes
+[16:39:44] Démarrage de mariadbd
+[16:39:45] MariaDB opérationnel (PID 19552) sur 127.0.0.1:3317
+[16:39:51] MariaDB arrêté
+[16:39:59] Démarrage de mariadbd
+[16:40:01] MariaDB opérationnel (PID 18520) sur 127.0.0.1:3317
+[16:40:06] MariaDB arrêté
+[16:40:06] 3. bots aléatoires pendant 5 minutes (démarrage suivant : cache relu en base, sans étape longue)
+[16:46:45] Démarrage de mariadbd
+[16:46:46] MariaDB opérationnel (PID 14476) sur 127.0.0.1:3317
+[16:46:46]    expérience totale des bots : 5698 -> 9147 ; bots avec de l'expérience : 22
+[16:46:51] MariaDB arrêté
+[16:46:51] 4. suppression des bots serveur arrêté, puis démarrage
+[16:49:23] 1. bases importées (base neuve)                                          OK
+[16:49:23] 1. étape longue du premier démarrage annoncée                            OK
+[16:49:23] 1. cache d'équipement construit                                          OK
+[16:49:23] 1. monde opérationnel au premier démarrage                               OK
+[16:49:23] 1. serveur resté en service 3 min avec les bots                          OK
+[16:49:23] 1. compte créé avec le niveau 3                                          OK
+[16:49:23] 1. niveau 3 et extension TBC en base                                     OK
+[16:49:23] 1. builds clients 8606 et 8610 dans le royaume (8606 8610)               OK
+[16:49:23] 1. aucun compte de démonstration                                         OK
+[16:49:23] 1. comptes de bots créés par le serveur (6, attendu 6 pour 50 bots)      OK
+[16:49:23] 1. bots aléatoires connectés (50)                                        OK
+[16:49:23] 1. aiplayerbot.conf lu (option -p)                                       OK
+[16:49:23] 1. arrêt propre à la fermeture                                           OK
+[16:49:23] 1. aucun processus serveur restant                                       OK
+[16:49:23] 1. mot de passe absent du journal                                        OK
+[16:49:23] 2. compte supprimé (1 personnage)                                        OK
+[16:49:23] 2. personnage et objet de AUDITA supprimés                               OK
+[16:49:23] 2. personnage de AUDITB intact                                           OK
+[16:49:23] 2. objet de AUDITB (numéro 90001) intact                                 OK
+[16:49:23] 2. réapparition de créature 90001 intacte                                OK
+[16:49:23] 3. démarrage suivant sans reconstruction du cache                        OK
+[16:49:23] 3. serveur resté en service (charge : 0.14 cœur(s), 3382 Mo)             OK
+[16:49:23] 3. arrêt propre                                                          OK
+[16:49:23] 3. aucun processus serveur restant                                       OK
+[16:49:23] 3. les bots gagnent de l'expérience (22 bots)                            OK
+[16:49:23] 4. 54 personnages bots supprimés                                         OK
+[16:49:23] 4. serveur opérationnel après la suppression                             OK
+[16:49:23] 4. bots recréés au démarrage                                             OK
+[16:49:23] 4. aucun personnage orphelin                                             OK
+[16:49:23] 4. arrêt propre                                                          OK
+[16:49:23] 4. aucun processus serveur restant                                       OK
+[16:49:23] journal sans ERREUR (0)                                                  OK
+[16:49:30] dossier de test supprimé
+[16:49:30] TEST RÉUSSI

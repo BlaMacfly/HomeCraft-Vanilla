@@ -423,11 +423,9 @@ innodb_buffer_pool_size={pool}\ninnodb_flush_log_at_trx_commit=2\nlog_error={log
         race.map(|r| matches!(r, 2 | 5 | 6 | 8 | 10))
     }
 
-    /// Suppression définitive d'un compte et de ses personnages, serveur arrêté : toutes les tables de la base
-    /// personnages possédant une colonne `guid` (données du personnage, dont ai_playerbot_db_store et
-    /// playerbot_saved_data), `item_instance` (owner_guid), puis côté authentification `account_banned`
-    /// (account_id), `account_logons` (accountId), `realmcharacters` (acctid) et `account`.
-    /// Renvoie le nombre de personnages supprimés.
+    /// Suppression définitive d'un compte et de ses personnages, serveur arrêté (voir `delete_characters`), puis côté
+    /// authentification `account_banned` (account_id), `account_logons` (accountId), `realmcharacters` (acctid) et
+    /// `account`. Renvoie le nombre de personnages supprimés.
     pub fn delete_account_offline(&self, username: &str) -> Result<u64, String> {
         let mut c = self.root_conn()?;
         let err = |e: mysql::Error| e.to_string();
@@ -436,17 +434,7 @@ innodb_buffer_pool_size={pool}\ninnodb_flush_log_at_trx_commit=2\nlog_error={log
             return Err(format!("compte {username} introuvable"));
         };
         let guids: Vec<u32> = c.query(format!("SELECT guid FROM {DB_CHARACTERS}.characters WHERE account={id}")).map_err(err)?;
-        if !guids.is_empty() {
-            let list = guids.iter().map(|g| g.to_string()).collect::<Vec<_>>().join(",");
-            let tables: Vec<String> = c
-                .query(format!("SELECT table_name FROM information_schema.columns WHERE table_schema='{DB_CHARACTERS}' AND column_name='guid' AND table_name<>'characters'"))
-                .map_err(err)?;
-            for t in tables {
-                c.query_drop(format!("DELETE FROM {DB_CHARACTERS}.`{t}` WHERE guid IN ({list})")).map_err(err)?;
-            }
-            c.query_drop(format!("DELETE FROM {DB_CHARACTERS}.item_instance WHERE owner_guid IN ({list})")).map_err(err)?;
-            c.query_drop(format!("DELETE FROM {DB_CHARACTERS}.characters WHERE guid IN ({list})")).map_err(err)?;
-        }
+        delete_characters(&mut c, &guids)?;
         for sql in [
             format!("DELETE FROM {DB_REALMD}.account_banned WHERE account_id={id}"),
             format!("DELETE FROM {DB_REALMD}.account_logons WHERE accountId={id}"),
@@ -468,6 +456,111 @@ innodb_buffer_pool_size={pool}\ninnodb_flush_log_at_trx_commit=2\nlog_error={log
             .flatten()
         })
     }
+}
+
+/// Tables de `tbccharacters` (schéma CMaNGOS TBC et module playerbots, relevé dans `tbccharacters.sql`) reliées à un
+/// personnage par une autre colonne que `guid`, ou par `guid` sans préfixe `character_`.
+const CHARACTER_LINKS: &[(&str, &str)] = &[
+    ("character_pet", "owner"),
+    ("character_pet_declinedname", "owner"),
+    ("item_instance", "owner_guid"),
+    ("item_loot", "owner_guid"),
+    ("corpse", "player"),
+    ("character_social", "friend"),
+    ("auction", "itemowner"),
+    ("group_member", "memberGuid"),
+    ("petition_sign", "playerguid"),
+    ("petition", "ownerguid"),
+    ("guild_member", "guid"),
+    ("arena_team_member", "guid"),
+    ("gm_tickets", "author_guid"),
+    ("playerbot_saved_data", "guid"),
+    ("pvpstats_players", "character_guid"),
+    ("ai_playerbot_random_bots", "bot"),
+    ("ai_playerbot_db_store", "guid"),
+    ("ai_playerbot_custom_strategy", "owner"),
+];
+
+/// Supprime des personnages et ce qui leur appartient dans `tbccharacters` (porté du Vanilla 1.0). Chaque table est
+/// désignée par la colonne qui porte vraiment le numéro du personnage : dans `item_instance`, `corpse`,
+/// `creature_respawn`, `gameobject_respawn` ou `pet_*`, la colonne `guid` est le numéro d'un objet, d'un cadavre, d'une
+/// créature ou d'un familier (les effacer par `guid` détruisait les données d'autres personnages : défaut du launcher
+/// 1.0.0, trouvé par `Tests/Test-Integration.ps1`). Les tables `character_*` sont, elles, indexées par le personnage.
+/// Guildes, équipes d'arène et groupes dirigés par ces personnages sont supprimés avec eux (sans chef, le serveur les
+/// rejetterait au chargement), objets de la banque de guilde compris.
+pub fn delete_characters(c: &mut Conn, guids: &[u32]) -> Result<(), String> {
+    if guids.is_empty() {
+        return Ok(());
+    }
+    let err = |e: mysql::Error| e.to_string();
+    let list = guids.iter().map(|g| g.to_string()).collect::<Vec<_>>().join(",");
+    let columns: Vec<(String, String)> = c
+        .query(format!("SELECT table_name, column_name FROM information_schema.columns WHERE table_schema='{DB_CHARACTERS}'"))
+        .map_err(err)?;
+    let has = |t: &str, col: &str| columns.iter().any(|(a, b)| a == t && b == col);
+    let d = DB_CHARACTERS;
+    let mut sql: Vec<String> = Vec::new();
+    if has("guild", "leaderguid") {
+        let guilds = format!("SELECT guildid FROM {d}.guild WHERE leaderguid IN ({list})");
+        if has("guild_bank_item", "item_guid") {
+            sql.push(format!("DELETE FROM {d}.item_instance WHERE guid IN (SELECT item_guid FROM {d}.guild_bank_item WHERE guildid IN ({guilds}))"));
+        }
+        for t in ["guild_member", "guild_rank", "guild_eventlog", "guild_bank_item", "guild_bank_tab", "guild_bank_right", "guild_bank_eventlog"] {
+            if has(t, "guildid") {
+                sql.push(format!("DELETE FROM {d}.`{t}` WHERE guildid IN ({guilds})"));
+            }
+        }
+        sql.push(format!("DELETE FROM {d}.guild WHERE leaderguid IN ({list})"));
+    }
+    if has("arena_team", "captainguid") {
+        let teams = format!("SELECT arenateamid FROM {d}.arena_team WHERE captainguid IN ({list})");
+        for t in ["arena_team_member", "arena_team_stats"] {
+            if has(t, "arenateamid") {
+                sql.push(format!("DELETE FROM {d}.`{t}` WHERE arenateamid IN ({teams})"));
+            }
+        }
+        sql.push(format!("DELETE FROM {d}.arena_team WHERE captainguid IN ({list})"));
+    }
+    if has("groups", "leaderGuid") {
+        sql.push(format!("DELETE FROM {d}.group_member WHERE groupId IN (SELECT groupId FROM {d}.`groups` WHERE leaderGuid IN ({list}))"));
+        sql.push(format!("DELETE FROM {d}.`groups` WHERE leaderGuid IN ({list})"));
+    }
+    if has("group_instance", "leaderGuid") {
+        sql.push(format!("DELETE FROM {d}.group_instance WHERE leaderGuid IN ({list})"));
+    }
+    if has("character_pet", "owner") {
+        let pets: Vec<u32> = c.query(format!("SELECT id FROM {d}.character_pet WHERE owner IN ({list})")).map_err(err)?;
+        if !pets.is_empty() {
+            let pet_list = pets.iter().map(|g| g.to_string()).collect::<Vec<_>>().join(",");
+            for t in ["pet_aura", "pet_spell", "pet_spell_cooldown"] {
+                if has(t, "guid") {
+                    sql.push(format!("DELETE FROM {d}.`{t}` WHERE guid IN ({pet_list})"));
+                }
+            }
+        }
+    }
+    if has("mail", "receiver") {
+        if has("mail_items", "mail_id") {
+            sql.push(format!("DELETE FROM {d}.mail_items WHERE mail_id IN (SELECT id FROM {d}.mail WHERE receiver IN ({list}))"));
+        }
+        sql.push(format!("DELETE FROM {d}.mail WHERE receiver IN ({list})"));
+    }
+    let mut own_tables: Vec<&str> = columns.iter().filter(|(t, col)| col == "guid" && t.starts_with("character_")).map(|(t, _)| t.as_str()).collect();
+    own_tables.sort_unstable();
+    own_tables.dedup();
+    for t in own_tables {
+        sql.push(format!("DELETE FROM {d}.`{t}` WHERE guid IN ({list})"));
+    }
+    for (t, col) in CHARACTER_LINKS {
+        if has(t, col) {
+            sql.push(format!("DELETE FROM {d}.`{t}` WHERE `{col}` IN ({list})"));
+        }
+    }
+    sql.push(format!("DELETE FROM {d}.characters WHERE guid IN ({list})"));
+    for s in sql {
+        c.query_drop(&s).map_err(|e| format!("{e} ({s})"))?;
+    }
+    Ok(())
 }
 
 /// Préfixe des comptes créés par le module PlayerBots pour ses bots aléatoires (AiPlayerbot.RandomBotAccountPrefix).

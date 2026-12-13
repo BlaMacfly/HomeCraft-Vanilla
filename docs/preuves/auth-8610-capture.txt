@@ -1,0 +1,13 @@
+Capture de l'authentification du vrai client 2.4.3 (copie de test, 2026-12-13 14:46) : relais TCP local 127.0.0.1:13999 -> realmd 3726,
+realmlist.wtf du client pointé sur le relais, faux mot de passe tapé. Les 64 premiers octets de chaque paquet.
+AUTH_LOGON_CHALLENGE : 00 08 2600 'WoW\0' 02 04 03 a221 (= build 8610 en petit-boutiste) '68x\0' 'niW\0' 'RFrf' ...
+Réponse finale de realmd : 00 00 09 = AUTH_LOGON_FAILED_VERSION_INVALID (contrôle FindBuildInfo, avant le mot de passe).
+
+14:46:22 proxy 13999 -> 3726
+14:46:38 connexion ('127.0.0.1', 62362)
+14:46:38 client->realmd 42 o : 00082600576f5700020403a221363878006e695700524672663c0000007f0000010850524f464e545044
+14:46:38 realmd->client 119 o : 000000a1588fe0b1e858d9776a4eb046b1947e23ba127d8a1b12ed8cfb751ff320562a010720b79b3e2a87823cab8f5ebfbf8eb10108535006298b5badbd5b53
+14:46:38 client->realmd 75 o : 011ba72be11be8d651927e919e26891f5e262d32e6a0d67ad4eebdffd27f047b31fd35c8df785010e48d1adc41eef8e5a96af5b93272a5dcde57d4af8d30a1bd
+14:46:38 realmd->client 3 o : 000009
+14:46:38 realmd->client fermeture
+14:46:38 client->realmd fermeture

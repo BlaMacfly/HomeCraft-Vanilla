@@ -9,9 +9,11 @@
     Build\Build-Cmangos.ps1, Server\Database\sql et mariadb, Tools\HeidiSQL). Par défaut le dossier du dépôt ; depuis une
     copie de travail git (worktree), indiquer le dossier principal. Launcher, scripts, documentation et sources viennent
     toujours du dépôt qui contient ce script.
+.PARAMETER ServerBuild  Dossier bin\x64_Release d'une compilation plus récente (Build\Build-Cmangos.ps1 -NoInstall) :
+    ses programmes remplacent ceux de DataRoot dans le package, sans toucher à DataRoot.
 #>
 [CmdletBinding()]
-param([switch]$Zip, [string]$DataRoot = '')
+param([switch]$Zip, [string]$DataRoot = '', [string]$ServerBuild = '')
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 if (-not $DataRoot) { $DataRoot = $root }
@@ -51,6 +53,15 @@ Copy-Item $launcher (Join-Path $out 'HomeCraft Edition BC.exe')
 Step "Serveur CMaNGOS mangos-tbc, dumps TBC-DB, compléments"
 # Exclus : configurations générées (aiplayerbot.conf, lu dans le dossier courant), rapports de plantage, symboles.
 CopyTree (Join-Path $DataRoot 'Server\mangos-tbc') (Join-Path $out 'Server\mangos-tbc') -Exclude @('*.conf', 'Crashes\*', '*.pdb', '*.orig', 'Extractors\*.log')
+if ($ServerBuild) {
+    foreach ($f in 'mangosd.exe', 'realmd.exe', 'Extractors\ad.exe', 'Extractors\vmap_extractor.exe', 'Extractors\vmap_assembler.exe', 'Extractors\MoveMapGen.exe') {
+        $s = Join-Path $ServerBuild $f
+        if (-not (Test-Path $s)) { throw "$f absent de $ServerBuild (paramètre -ServerBuild)" }
+        Copy-Item $s (Join-Path $out "Server\mangos-tbc\$f") -Force
+    }
+    if (-not (Select-String -Path (Join-Path $out 'Server\mangos-tbc\mangosd.exe') -Pattern 'HomeCraft.MaxSessionsPerAccount' -SimpleMatch -Quiet)) { throw "mangosd.exe de $ServerBuild sans les options HomeCraft" }
+    Step "programmes du serveur pris dans $ServerBuild"
+}
 New-Item -ItemType Directory -Force (Join-Path $out 'Server\Config') | Out-Null   # modèles recopiés depuis mangos-tbc par le launcher
 CopyTree (Join-Path $DataRoot 'Server\Database\sql') (Join-Path $out 'Server\Database\sql')
 CopyTree (Join-Path $root 'Server\Database\custom') (Join-Path $out 'Server\Database\custom')
@@ -103,7 +114,7 @@ $sources += @(
     "| HomeCraft Edition BC (launcher, scripts, documentation, identité visuelle) | v$version | Sources\Launcher, Sources\Build, Tools\Scripts (ce package) | Propriétaire : LICENCE.txt (usage personnel ; reproduction, diffusion et modification interdites) |", "",
     "Les licences des composants tiers ci-dessus s'appliquent uniquement à ces composants ; la licence HomeCraft ne les restreint pas.", "",
     "## Modifications apportées aux composants", "",
-    "- realmd.exe et mangosd.exe sont compilés par HomeCraft (Build\Build-Cmangos.ps1, Visual Studio 2022, x64 Release) depuis les sources de mangos-tbc et du module PlayerBots aux commits ci-dessous, avec deux correctifs livrés dans Sources\Build\cmangos-patches : homecraft.patch (plusieurs sessions par compte, expulsion pour inactivité désactivable, lecture de l'option -p, tolérance à l'absence de mmaps) et playerbots.patch (pont IA local : intentions en liste blanche, repli vers les réponses classiques). Les extracteurs (Server\mangos-tbc\Extractors : ad, vmap_extractor, vmap_assembler, MoveMapGen) sont compilés de la même façon, depuis les mêmes sources, que les correctifs ne modifient pas. Aucun fichier de symboles (*.pdb).",
+    "- realmd.exe et mangosd.exe sont compilés par HomeCraft (Build\Build-Cmangos.ps1, Visual Studio 2022, x64 Release) depuis les sources de mangos-tbc et du module PlayerBots aux commits ci-dessous, avec deux correctifs livrés dans Sources\Build\cmangos-patches : homecraft.patch (plusieurs sessions par compte, expulsion pour inactivité désactivable, lecture de l'option -p, tolérance à l'absence de mmaps, build 8610 des clients 2.4.3 repackagés accepté) et playerbots.patch (pont IA local : intentions en liste blanche, repli vers les réponses classiques). Les extracteurs (Server\mangos-tbc\Extractors : ad, vmap_extractor, vmap_assembler, MoveMapGen) sont compilés de la même façon, depuis les mêmes sources, que les correctifs ne modifient pas. Aucun fichier de symboles (*.pdb).",
     "- Base TBC-DB : importée telle quelle, puis complétée par les fichiers de Server\Database\custom (correctif de schéma et traductions), appliqués par le launcher après l'import.", "",
     "Le code source complet de CMaNGOS mangos-tbc (commit 15b6ddb4ec9e443d49f4e438af73782ce5c16491), du module PlayerBots (commit 81fea4cdcd0c1d3c2ae05dd39b1693cef1a75a2b), de TBC-DB (commit 87af76a0e12cbd0a29d5ccc2be56f52c2b0b199f), de MariaDB et de HeidiSQL est disponible aux adresses ci-dessus pour les versions exactes indiquées. Sur demande, l'éditeur de ce package en fournit une copie.", "",
     "## Bibliothèques Rust du launcher (licences déclarées par les auteurs)", "", "| Crate | Version | Licence |", "|---|---|---|") + $crates

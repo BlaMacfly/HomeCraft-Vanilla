@@ -1,0 +1,21 @@
+﻿[16:49:58] Copie du package vers C:\Users\Marty\HomeCraftTestBC
+[16:50:10] Premier démarrage (--start) : base, import, extraction, mmaps, PlayerBots, serveur
+[17:24:26] monde opérationnel après 34 min
+[17:24:26] Fermeture brutale du launcher (simulation de plantage), nettoyage des services orphelins
+[17:24:28] Second démarrage après arrêt brutal (--start --quit-after 240)
+[17:28:40] copie du package                                         OK
+[17:28:40] empreintes SHA256SUMS conformes                          OK
+[17:28:40] datadir MariaDB initialisé                               OK
+[17:28:40] bases importées (4)                                      OK
+[17:28:40] compléments SQL appliqués (schéma + français)            OK
+[17:28:40] archive non officielle ignorée                           OK
+[17:28:40] données du client extraites (dbc, maps, vmaps, mmaps)    OK
+[17:28:40] Spell.dbc officiel (sans patch tiers)                    OK
+[17:28:40] vue d'extraction supprimée                               OK
+[17:28:40] PlayerBots actifs                                        OK
+[17:28:40] monde opérationnel au premier démarrage                  OK
+[17:28:40] redémarrage : monde opérationnel                         OK
+[17:28:40] redémarrage : arrêt propre                               OK
+[17:28:40] aucun processus orphelin                                 OK
+[17:28:40] Dossier de test conservé pour inspection : C:\Users\Marty\HomeCraftTestBC
+[17:28:40] TEST RÉUSSI

@@ -1,0 +1,3 @@
+﻿[16:15:48] 89 fichiers vérifiés dans C:\Users\Marty\Desktop\HomeCraft 
+BC\.claude\worktrees\upbeat-dewdney-15a93f\Build\package\HomeCraft-Edition-BC-v1.0.1
+[16:15:48] TEST RÉUSSI : aucune dépendance à un runtime Visual C++ installé

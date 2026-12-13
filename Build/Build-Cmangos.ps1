@@ -6,7 +6,8 @@
 .DESCRIPTION
     - homecraft.patch (GPL-2.0 comme CMaNGOS) : sessions multiples par compte (HomeCraft.AllowMultipleSessionsPerAccount,
       HomeCraft.MaxSessionsPerAccount), pas d'expulsion AFK (HomeCraft.DisableAfkKick), option -p de mangosd prise en
-      compte, démarrage sans mmaps. Porté du correctif de l'édition Vanilla (CMaNGOS Classic).
+      compte, démarrage sans mmaps, build 8610 accepté (Wow.exe 2.4.3 repackagé). Porté du correctif de l'édition Vanilla
+      (CMaNGOS Classic).
     - playerbots.patch : repli et intentions du pont IA (PlayerbotLLMInterface), « rndbot reload » en console.
     Boost 1.87 précompilé : Build\downloads\boost-1.87.0-windows-2022-msvc-static-x86.tar.gz (copie locale de l'archive
     du Vanilla, même SHA-256), nécessaire à la compilation uniquement. Aucun téléchargement : un fichier absent arrête

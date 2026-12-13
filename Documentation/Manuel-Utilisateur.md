@@ -547,6 +547,8 @@ Dans le jeu, avec un compte GM 3 : `.gm on` / `.gm off`, `.levelup 5`, `.modify 
 
 **Le premier démarrage semble bloqué sur « Première initialisation des PlayerBots… »** : c'est la construction du cache d'équipement des bots (une dizaine de minutes sur un PC récent, davantage sur un petit processeur, une seule fois). Le serveur n'écrit rien pendant cette étape ; le launcher la reconnaît et patiente (jusqu'à trois heures au total). Laissez faire : une construction interrompue laisserait des bots mal équipés. En dehors de ces étapes connues, dix minutes sans aucun signe de vie du serveur font échouer le démarrage (« chargement du monde ») plutôt que d'attendre indéfiniment.
 
+**« Déconnecté du serveur » juste après le mot de passe** : avant la version 1.0.1, le serveur refusait les clients 2.4.3 repackagés qui s'annoncent en build 8610 au lieu de 8606 (cas du client couramment diffusé). Mettez HomeCraft Edition BC à jour en 1.0.1 ou plus. Si le message persiste, le client annonce un autre build : signalez-le sur le Discord avec la ligne « Version » affichée en bas à gauche de l'écran de connexion.
+
 **Le jeu se ferme pendant le chargement, ou la connexion au monde échoue (« délai dépassé »)** sur un PC de 4 Go ou un portable d'entrée de gamme : le serveur et ses bots occupent toute la mémoire. Enclenchez **Low Computer** sur l'accueil (§7) puis redémarrez le serveur. Fermez aussi les autres programmes gourmands (navigateur) pendant le jeu.
 
 **Écran noir ou jeu figé** : FERMER LE JEU. Changez le mode fenêtré dans Paramètres, jamais dans le jeu.

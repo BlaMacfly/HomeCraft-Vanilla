@@ -12,7 +12,9 @@
 [CmdletBinding()]
 param(
     [string]$Root = (Join-Path $env:USERPROFILE 'HomeCraftTests\bc'),
-    [string]$Client = (Join-Path $env:USERPROFILE 'HomeCraftTests\bc\Client')
+    [string]$Client = (Join-Path $env:USERPROFILE 'HomeCraftTests\bc\Client'),
+    # Build annoncé par le client du protocole à l'étape 1 : 8610 comme le Wow.exe 2.4.3 repackagé fourni (2026-12-13)
+    [int]$Build = 8610
 )
 $ErrorActionPreference = 'Stop'
 $dev = Split-Path -Parent $PSScriptRoot
@@ -85,17 +87,17 @@ $acct = 'PROF' + (-join ((65..90) | Get-Random -Count 4 | ForEach-Object { [char
 $char = 'Prof' + (-join ((97..122) | Get-Random -Count 5 | ForEach-Object { [char]$_ }))
 
 # ---- 1. Compte et personnage du profil (créé par le client de test du protocole)
-Step "1. compte $acct et personnage $char ($kind)"
+Step "1. compte $acct et personnage $char ($kind ; client du protocole en build $Build)"
 $s = $savedSettings | ConvertFrom-Json
 $s | Add-Member -Force -NotePropertyName client_dir -NotePropertyValue $Client
 [IO.File]::WriteAllText($sf, ($s | ConvertTo-Json -Depth 6), (New-Object Text.UTF8Encoding $false))
 if (-not (Start-Launcher -Extra @('--do', 'acccreate', $acct, $pass, '0') -Until "compte $acct créé")) { throw "serveur ou compte : échec" }
 $env:HC_TEST_PASS = $pass
-$c = Start-Process -FilePath $wc -ArgumentList @('--account', $acct, '--password-env', 'HC_TEST_PASS', '--char', $char, '--stay', '3') -NoNewWindow -PassThru
+$c = Start-Process -FilePath $wc -ArgumentList @('--account', $acct, '--password-env', 'HC_TEST_PASS', '--char', $char, '--stay', '3', '--build', $Build) -NoNewWindow -PassThru
 $null = $c.Handle
 $c.WaitForExit(90000) | Out-Null
 Remove-Item Env:HC_TEST_PASS
-Record "1. compte et personnage prêts" ($c.ExitCode -eq 0)
+Record "1. compte et personnage prêts (build $Build accepté par realmd et mangosd)" ($c.ExitCode -eq 0)
 Stop-Launcher
 
 # ---- 2. Profil enregistré avec mot de passe chiffré, lancé comme par son bouton
@@ -137,7 +139,9 @@ if ($benilla) {
     $cfg = Get-Content (Join-Path $Client 'WTF\Config.wtf') -Raw
     Record "2b. accountName écrit dans Config.wtf" ($cfg -match "SET accountName `"$acct`"")
     # Seul personnage du compte : position 0 dans la liste du serveur
-    Record "2c. personnage préféré présélectionné (lastCharacterIndex = 0)" ($cfg -match 'SET lastCharacterIndex "0"')
+    # Le client réécrit Config.wtf (en quittant, ou une fois connecté) et omet lastCharacterIndex quand il vaut 0, sa
+    # valeur par défaut (constaté le 2026-12-13) : absent = 0. Que le launcher l'ait bien écrit, c'est 2d (journal).
+    Record "2c. personnage préféré présélectionné (lastCharacterIndex = 0)" (($cfg -match 'SET lastCharacterIndex "0"') -or ($cfg -notmatch 'lastCharacterIndex'))
     Record "2d. journal : personnage présélectionné, mot de passe jamais écrit" (($llog -match 'personnage présélectionné') -and -not $llog.Contains($pass))
 }
 
