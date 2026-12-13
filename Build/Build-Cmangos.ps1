@@ -88,7 +88,7 @@ New-Item -ItemType Directory -Force $build | Out-Null
 $botsCMake = $bots -replace '\\', '/'
 $boostCMake = $boost -replace '\\', '/'
 $zlibCMake = $zlib -replace '\\', '/'
-# Le dossier de travail peut être dans un dépôt git (Build	mp du projet) : sans plafond, CMaNGOS y lirait le commit du
+# Le dossier de travail peut être dans un dépôt git (Build\tmp du projet) : sans plafond, CMaNGOS y lirait le commit du
 # dépôt HomeCraft pour la bannière de mangosd (« Using commit hash » faux, constaté le 2026-11-01).
 $env:GIT_CEILING_DIRECTORIES = $work
 cmd /c "`"$cmake`" -S `"$src`" -B `"$build`" -G `"Visual Studio 17 2022`" -A x64 -DBUILD_PLAYERBOTS=ON -DBUILD_AHBOT=ON -DBUILD_EXTRACTORS=ON -DFETCHCONTENT_FULLY_DISCONNECTED=ON -DFETCHCONTENT_SOURCE_DIR_PLAYERBOTS=`"$botsCMake`" -DFETCHCONTENT_SOURCE_DIR_ZLIB=`"$zlibCMake`" -DBOOST_ROOT=`"$boostCMake`" -DBoost_ROOT=`"$boostCMake`" > `"$build\cmake.log`" 2>&1"

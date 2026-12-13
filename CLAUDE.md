@@ -37,7 +37,9 @@ The Burning Crusade 2.4.3 (client build 8606) sur CMaNGOS `mangos-tbc`. Répondr
 ## Tests 1.0 (Tests/)
 - Copie isolée : `Tests/New-TestCopy.ps1 -Source <installation> -Launcher <exe> -ServerBuild <dossier bin\x64_Release>` → `%USERPROFILE%\HomeCraftTests\bc` (Server\Data et MPQ en liens physiques, base copiée). Jamais l'installation de l'utilisateur.
 - `Test-Multisession.ps1 [-Afk] [-AfkControlOnly]`, `Test-Network.ps1 [-QuicOnly]` (invité `HomeCraftTests\bc-guest`, ports 13726/18087), `Test-AI.ps1 [-Mock]` (sans `-Mock` : LM Studio sur 1234), `Test-Profiles.ps1` ; client du protocole 2.4.3 : `Tests/wowclient` (`cargo build --release`).
+- 1.0.1 : `Test-LowComputer.ps1`, `Test-GmFly.ps1` (copie de test) ; sur le package (`Build\New-Package.ps1 -DataRoot <installation>` depuis un worktree) : `Test-Dependencies.ps1`, `Test-Integration.ps1` (base neuve), `Test-Package.ps1` (installation complète).
 - Les launchers de test d'autres éditions sous `HomeCraftTests` sont tolérés par les gardes (autres ports) ; un launcher de l'utilisateur ailleurs bloque tout test.
+- **Verrou partagé avec les autres éditions** : `%USERPROFILE%\HomeCraftTests\tests-en-cours.txt` (première ligne : édition, date, tests). L'écrire avant une série de tests qui démarre des services, le supprimer à la fin ; attendre s'il existe et n'est pas « BC » (convenu avec la session WotLK le 2026-12-13 : son garde refuse tout test pendant qu’un launcher HomeCraft tourne, et des tests simultanés faussent les mesures de mémoire et de processeur).
 - Ports 1.0 : pont IA 15912 (Vanilla 15910, WotLK 15911), multijoueur 11012 (Vanilla 11010, WotLK 11011).
 
 ## Client, données, launcher, français

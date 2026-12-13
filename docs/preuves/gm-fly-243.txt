@@ -1,0 +1,19 @@
+﻿[14:26:59] client de test : entrée en jeu, « .gm fly on »
+[14:27:10]    EVENT 1797168419 realm_auth_ok account=FLYTEST
+[14:27:10]    EVENT 1797168419 realm name="HomeCraft BC" address=127.0.0.1:8087
+[14:27:10]    EVENT 1797168419 world_auth_ok
+[14:27:10]    EVENT 1797168420 char_created name=Volant
+[14:27:10]    EVENT 1797168421 in_world name=Volant guid=70
+[14:27:10]    EVENT 1797168421 chat type=0 from=0 text="[Tickets]: Queue system status: on"
+[14:27:10]    EVENT 1797168421 can_fly
+[14:27:10]    EVENT 1797168421 chat type=0 from=0 text="|cffffffff|Hplayer:Volant|h[Volant]|h|r's Fly Mode "
+[14:27:10]    EVENT 1797168430 stayed seconds=5
+[14:27:10]    EVENT 1797168430 logout_complete
+[14:27:14] suppression du compte de test, serveur arrêté
+[14:27:20] compte FLYTEST créé (MJ 3)                                 OK
+[14:27:20] personnage en jeu                                          OK
+[14:27:20] SMSG_MOVE_SET_CAN_FLY reçu (vol activé par le serveur)     OK
+[14:27:20] message système de confirmation reçu                       OK
+[14:27:20] compte de test supprimé                                    OK
+[14:27:20] aucun processus serveur restant                            OK
+[14:27:20] TEST RÉUSSI

@@ -129,8 +129,8 @@ avant de lancer un launcher. Le compte `AITESTWLU` est à supprimer avec l'accor
 
 ## Installation dans l'installation de l'utilisateur (2026-11-01, avec son accord)
 
-- Serveur compilé installé dans `Server\mangos-tbc` ; serveur officiel et launcher 0.1.0 conservés dans `Build	mp\sauvegarde-0.1.0`.
-- Launcher 1.0.0 signé (certificat auto-signé HomeCraft, horodatage DigiCert) et déployé ; `Buildiles-manifest.json` régénéré (932 fichiers).
+- Serveur compilé installé dans `Server\mangos-tbc` ; serveur officiel et launcher 0.1.0 conservés dans `Build\tmp\sauvegarde-0.1.0`.
+- Launcher 1.0.0 signé (certificat auto-signé HomeCraft, horodatage DigiCert) et déployé ; `Build\files-manifest.json` régénéré (932 fichiers).
 - Compte de test `AITESTWLU` supprimé (`--do accdel`, 0 personnage).
 - Sauvegarde `sauvegarde-20261101-212120.zip` ; `mariadb-check` : 95 tables de `tbcrealmd` et `tbccharacters` saines (la table `account`, marquée endommagée par l'arrêt brutal, a été réparée par la récupération automatique de MariaDB).
 - Démarrage de contrôle `--start` : VALIDÉ (monde prêt, PlayerBots initialisés avec la configuration lue par `-p`, arrêt propre, aucun processus restant).

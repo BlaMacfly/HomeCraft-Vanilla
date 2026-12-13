@@ -7,6 +7,10 @@ pub const MARIADB_PORT: u16 = 3317;
 pub const REALMD_PORT: u16 = 3726;
 pub const WORLD_PORT: u16 = 8087;
 pub const CLIENT_BUILD: (u16, u16, u16, u16) = (2, 4, 3, 8606);
+/// Builds annoncés au serveur et acceptés par le royaume (`realmbuilds`, séparés par des espaces) : 8606 (client 2.4.3
+/// officiel) et 8610, annoncé par le Wow.exe repackagé de l'utilisateur (fichier 2.4.3.8606, chaîne « 8610 » ; constaté
+/// le 2026-12-13 par capture du paquet d'authentification). Le core accepte 8610 grâce à `homecraft.patch`.
+pub const REALM_BUILDS: &str = "8606 8610";
 pub const REALM_NAME: &str = "HomeCraft BC";
 // Bases CMaNGOS-tbc (convention <era><base> de TBC-DB), une par rôle. Le dump de chacune porte son nom (<base>.sql).
 pub const DB_REALMD: &str = "tbcrealmd";

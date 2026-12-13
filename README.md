@@ -19,8 +19,9 @@ installation côté joueur.
 chiffrée Noise, invitations révocables, UPnP, perçage de NAT), plusieurs personnages d'un même compte en même temps
 (multiboxing) et pas d'expulsion AFK (correctifs du serveur), profils de lancement (compte prérempli, personnage
 présélectionné, mot de passe chiffré), IA des bots par un modèle de langage (7 fournisseurs, clé chiffrée), interface
-en français ou en anglais. Manuel : `Documentation/Manuel-Utilisateur.md` ; état réel de chaque fonction :
-`docs/IMPLEMENTATION_VALIDATION.md`.
+en français ou en anglais. **1.0.1** : bouton « Low Computer » (serveur allégé sans bots pour les PC de 4 Go), premier
+démarrage patient mais jamais bloqué indéfiniment, mot de passe des profils tapé quand l'écran de connexion est prêt.
+Manuel : `Documentation/Manuel-Utilisateur.md` ; état réel de chaque fonction : `docs/IMPLEMENTATION_VALIDATION.md`.
 
 Branche sœur de [HomeCraft Edition Vanilla](https://github.com/BlaMacfly/HomeCraft-Vanilla) (branche `main`, 1.12.1
 sur VMaNGOS) : même launcher, même disposition, adapté à TBC.
@@ -35,7 +36,7 @@ sur VMaNGOS) : même launcher, même disposition, adapté à TBC.
 | `Tools/` | scripts PowerShell d'exploitation (MariaDB, import des bases, configurations, extraction des données du client, harnais serveur) ; `Tools/Localisation/` : outils de mesure et de complément des traductions françaises |
 | `Build/` | manifeste des composants figés (URL, commit, SHA-256), téléchargement, compilation du serveur (`Build-Cmangos.ps1` + `cmangos-patches/`), signature, manifeste de fichiers, packaging portable |
 | `Server/Database/custom/` | compléments appliqués après l'import de TBC-DB : correctif de schéma `locales_gameobject`, traductions françaises |
-| `Tests/` | tests d'intégration rejouables (fiabilité, package), tests de bout en bout 1.0 (`Test-Multisession`, `Test-Network`, `Test-AI`, `Test-Profiles`) sur une copie isolée (`New-TestCopy.ps1`), client de test du protocole 2.4.3 (`wowclient`, Rust) |
+| `Tests/` | tests d'intégration rejouables (fiabilité, package), tests de bout en bout 1.0 (`Test-Multisession`, `Test-Network`, `Test-AI`, `Test-Profiles`, `Test-LowComputer`, `Test-GmFly`), `Test-Integration` (base neuve) et `Test-Dependencies` sur le package, sur une copie isolée (`New-TestCopy.ps1`), client de test du protocole 2.4.3 (`wowclient`, Rust) |
 | `Documentation/` | audit, construction, adaptation du launcher, inventaire de la localisation |
 
 Ne sont **jamais** versionnés : le client du jeu, les données extraites du client, les données personnelles

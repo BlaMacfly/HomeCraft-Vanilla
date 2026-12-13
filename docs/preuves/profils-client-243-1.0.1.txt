@@ -1,0 +1,11 @@
+﻿[14:32:53] 1. compte PROFUCGW et personnage Profgjymo (client 2.4.3)
+[14:34:19]    OK 1. compte et personnage prêts
+[14:34:25] 2. lancement du client par le profil (mot de passe enregistré, chiffré DPAPI)
+[14:37:46]    ÉCHEC 2. client lancé par le profil, compte authentifié sans saisie (client 2.4.3)
+[14:37:46]    OK 2a. journal : mot de passe saisi par le launcher
+[14:37:46]    OK 2b. accountName écrit dans Config.wtf
+[14:37:46]    ÉCHEC 2c. personnage préféré présélectionné (lastCharacterIndex = 0)
+[14:37:46]    OK 2d. journal : personnage présélectionné, mot de passe jamais écrit
+[14:37:52] 3. recherche du mot de passe en clair
+[14:37:53]    OK 3. mot de passe introuvable en clair dans 94 fichiers
+2 échec(s)

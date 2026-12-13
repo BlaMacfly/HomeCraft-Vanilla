@@ -34,7 +34,7 @@ mod console_tests {
         }
     }
 }
-use crate::paths::{Layout, CLIENT_BUILD, DB_CHARACTERS, DB_LOGS, DB_REALMD, DB_WORLD, MARIADB_PORT, REALMD_PORT, REALM_NAME, WORLD_PORT};
+use crate::paths::{Layout, DB_CHARACTERS, DB_LOGS, DB_REALMD, DB_WORLD, MARIADB_PORT, REALMD_PORT, REALM_NAME, WORLD_PORT};
 use crate::settings::Settings;
 use mysql::prelude::*;
 use std::io::{BufRead, BufReader, Write};
@@ -220,11 +220,11 @@ pub fn generate_configs(layout: &Layout, db: &MariaDb, settings: &Settings) -> R
     Ok(())
 }
 
-/// Royaume local : realmlist id 1 « HomeCraft BC », 127.0.0.1:port du monde, type Normal, build 8606 seul accepté
-/// (`realmbuilds`). CMaNGOS-tbc n'a pas de table allowed_clients.
+/// Royaume local : realmlist id 1 « HomeCraft BC », 127.0.0.1:port du monde, type Normal, builds 8606 et 8610 acceptés
+/// (`realmbuilds`, voir `paths::REALM_BUILDS`). CMaNGOS-tbc n'a pas de table allowed_clients.
 pub fn ensure_realm(db: &MariaDb) -> Result<(), String> {
     let mut c = db.root_conn()?;
-    let build = CLIENT_BUILD.3;
+    let build = crate::paths::REALM_BUILDS;
     c.query_drop(format!(
         "INSERT INTO {DB_REALMD}.realmlist (id,name,address,port,icon,realmflags,timezone,allowedSecurityLevel,population,realmbuilds) \
          VALUES (1,'{REALM_NAME}','127.0.0.1',{WORLD_PORT},0,0,1,0,0,'{build}') \

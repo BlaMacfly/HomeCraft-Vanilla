@@ -119,9 +119,12 @@ $llog = Get-Content $log -Raw -Encoding UTF8
 # Le client 2.4.3 s'ouvre sur son contrat de licence tant que le joueur ne l'a pas accepté (readEULA / readTOS de
 # Config.wtf) : le launcher ne tape alors pas le mot de passe, et ce test ne l'accepte jamais à la place du joueur.
 $cfg0 = Get-Content (Join-Path $Client 'WTF\Config.wtf') -Raw
-$accepted = ($cfg0 -match '(?m)^SET readEULA "1"') -and ($cfg0 -match '(?m)^SET readTOS "1"')
+# Même chose tant que les cinématiques d'introduction n'ont pas été vues (movie / expansionMovie à 0) : elles passent
+# avant l'écran de connexion (client::login_screen_direct).
+$accepted = ($cfg0 -match '(?m)^SET readEULA "1"') -and ($cfg0 -match '(?m)^SET readTOS "1"') -and ($cfg0 -match '(?m)^SET movie "0"') -and ($cfg0 -match '(?m)^SET expansionMovie "0"')
 if ($accepted) {
     Record "2. client lancé par le profil, compte authentifié sans saisie ($kind)" ($ok -and $authed)
+    Record "2a. journal : mot de passe saisi par le launcher" ($llog -match 'mot de passe saisi')
 } else {
     Step "   contrat de licence non accepté dans ce client : la saisie automatique du mot de passe ne peut pas être testée (BLOQUÉ)"
     Record "2. contrats non acceptés : mot de passe NON saisi, journal explicite, aucune connexion" ($ok -and -not $authed -and ($llog -match 'mot de passe NON saisi : contrat de licence'))

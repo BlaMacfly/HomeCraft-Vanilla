@@ -1,6 +1,6 @@
 # HomeCraft Edition BC — Manuel d'utilisation
 
-Version du manuel : 1.0 (1er novembre 2026), pour le launcher **1.0.0** (CMaNGOS mangos-tbc + playerbots, compilés par HomeCraft).
+Version du manuel : 1.0.1 (13 décembre 2026), pour le launcher **1.0.1** (CMaNGOS mangos-tbc + playerbots, compilés par HomeCraft).
 
 HomeCraft Edition BC vous permet de jouer à World of Warcraft **The Burning Crusade 2.4.3** **en français, sur votre propre ordinateur**, seul ou avec quelques amis, dans un monde peuplé de bots qui jouent comme des joueurs, de l'Azeroth d'origine jusqu'à l'Outreterre. Tout est piloté par une seule fenêtre : le **launcher**. Ce manuel décrit tout ce que le launcher sait faire, dans l'ordre où vous en aurez besoin, avec des schémas pour comprendre ce qui se passe « sous le capot ».
 
@@ -90,7 +90,7 @@ HomeCraft Edition BC vous permet de jouer à World of Warcraft **The Burning Cru
 |---|---|
 | Système | Windows 10 ou 11, 64 bits |
 | Processeur | 4 cœurs conseillés (serveur, base, bots et jeu tournent en même temps) |
-| Mémoire | 8 Go ; **16 Go conseillés** (au tout premier démarrage, le serveur monte jusqu'à environ 6 Go pendant la construction du cache d'équipement des bots) |
+| Mémoire | 8 Go ; **16 Go conseillés** (le serveur occupe environ 3,3 Go avec les 50 bots par défaut, et monte jusqu'à environ 6 Go au tout premier démarrage pendant la construction du cache d'équipement des bots) ; **4 Go au minimum en mode Low Computer** (sans bots, serveur d'environ 1,1 Go, §7) |
 | Espace disque | environ **5 Go** pour HomeCraft (base, données extraites, cartes de déplacement de 2,4 Go) **en plus** du client (≈ 8 Go) |
 | Client | World of Warcraft **2.4.3 français** (frFR), build **8606** : `Wow.exe`, `Data\` et `Data\frFR\` |
 | Droits | un dossier où vous pouvez écrire (pas `C:\Program Files`, pas un dossier OneDrive) ; **aucun droit administrateur** |
@@ -173,6 +173,18 @@ C'est le tableau de bord.
 
 **Boutons secondaires** : VÉRIFIER LES FICHIERS, RÉPARER (§21), SAUVEGARDER (sauvegarde manuelle immédiate), RESTAURER (onglet Sauvegardes), PARAMÈTRES, JOURNAUX.
 
+**Low Computer** (bouton à bascule, sous les profils) : mode pour PC modeste (4 Go de mémoire, processeur lent ou portable d'entrée de gamme). Enclenché (bouton en bleu, mention orange « serveur allégé, PlayerBots désactivés »), il allège le serveur et **désactive les PlayerBots** : l'onglet PlayerBots est grisé (une infobulle le rappelle), l'accueil indique « PlayerBots : désactivés (Low Computer) » et l'IA des bots ne démarre pas. Un nouveau clic revient au mode normal ; le choix est enregistré. Serveur démarré, le changement prend effet au **prochain démarrage du serveur**.
+
+| Réglage | Mode normal | Low Computer |
+|---|---|---|
+| Bots aléatoires et compagnons | actifs | désactivés |
+| Mise à jour des cartes (`MapUpdateInterval`) | 100 ms | 200 ms |
+| Déchargement des zones vides (`GridCleanUpDelay`) | 5 min | 1 min |
+| Distance de visibilité (continents / instances / champs de bataille et arènes) | 100 / 170 / 533 m | 60 / 100 / 200 m |
+| Mémoire de la base (`innodb_buffer_pool_size`) | 256 Mo | 128 Mo |
+
+Mesuré sur le même PC (2026-12-13, réglages par défaut, deux minutes après le démarrage) : en Low Computer, le serveur du monde occupe environ **1,1 Go** et MariaDB 180 Mo, et le monde est prêt en **22 secondes** ; en mode normal, avec les 50 bots par défaut, le serveur occupe environ **3,3 Go** et démarre en deux minutes. Le monde de The Burning Crusade (Outreterre compris) reste plus lourd que celui de l'édition Vanilla, même sans bots : comptez environ 2,5 Go pour le serveur et le jeu ensemble. Le monde est le même (quêtes, créatures, hôtel des ventes), mais sans les autres « joueurs » bots.
+
 **Diagnostic** (bas de l'accueil) : dossier d'installation, version du launcher, dossier et version du client, **clients ouverts** (par profil), archives manquantes, présence de chaque composant, état des **cartes de déplacement**, nombre de personnages en ligne (le vôtre et les bots).
 
 ## 8. Profils de lancement
@@ -198,11 +210,11 @@ Un **profil** lance le jeu avec votre compte déjà rempli et votre personnage p
 - le **nom de compte** est écrit dans `WTF\Config.wtf` (`SET accountName`, le réglage que le jeu mémorise lui-même quand vous cochez « Mémoriser le nom de compte ») ;
 - le **personnage préféré** est présélectionné par `SET lastCharacterIndex` : le launcher calcule sa place dans la liste des personnages du compte, dans l'ordre où le serveur l'envoie ; si le personnage n'existe pas (encore), rien n'est présélectionné ;
 - le **royaume** « HomeCraft BC » est déjà choisi (`SET realmName`) : pas d'écran de choix du royaume ;
-- le client 2.4.3 n'a **aucun moyen officiel de recevoir un mot de passe** : s'il est enregistré, le launcher le **tape dans la fenêtre du jeu** qu'il vient d'ouvrir, environ huit secondes après son apparition, puis valide (frappes envoyées à cette fenêtre seulement, jamais au bureau). Ne cliquez pas ailleurs pendant ce temps.
+- le client 2.4.3 n'a **aucun moyen officiel de recevoir un mot de passe** : s'il est enregistré, le launcher le **tape dans la fenêtre du jeu** qu'il vient d'ouvrir, puis valide (frappes envoyées à cette fenêtre seulement, jamais au bureau). Il attend pour cela que l'écran de connexion soit affiché : le jeu écrit `Logs\SESound.log` juste après (le son est prêt), le launcher tape trois secondes plus tard ; si ce fichier n'apparaît pas (son désactivé), il tape au bout de trente secondes. Ne cliquez pas ailleurs pendant ce temps.
 
 Vous validez vous-même l'entrée en jeu (Entrée ou « Entrer dans le monde ») : le client 2.4.3 n'offre pas d'entrée directe sûre.
 
-**Contrat de licence** : tant que vous n'avez pas accepté, dans le jeu, le contrat de licence et les conditions d'utilisation de Blizzard (le client les affiche avant l'écran de connexion et les mémorise ensuite dans `Config.wtf`), le launcher **ne tape pas** le mot de passe : il ne valide jamais ces contrats à votre place. Acceptez-les une fois vous-même ; les lancements suivants seront automatiques. Le compte et le personnage restent préremplis dans tous les cas.
+**Contrat de licence et cinématiques** : tant que vous n'avez pas accepté, dans le jeu, le contrat de licence et les conditions d'utilisation de Blizzard (le client les affiche avant l'écran de connexion et les mémorise ensuite dans `Config.wtf`), le launcher **ne tape pas** le mot de passe : il ne valide jamais ces contrats à votre place. Même chose tant que les **cinématiques d'introduction** (logo Blizzard puis film de The Burning Crusade) n'ont pas été vues une fois : elles passent avant l'écran de connexion, et un mot de passe tapé pendant le film serait perdu. Regardez-les (ou passez-les) et acceptez les contrats une fois vous-même ; les lancements suivants seront automatiques. Le compte et le personnage restent préremplis dans tous les cas.
 
 **Plusieurs profils à la fois** : chaque profil ouvre son propre jeu ; c'est la façon la plus simple de jouer plusieurs personnages en même temps (§11).
 
@@ -533,7 +545,9 @@ Dans le jeu, avec un compte GM 3 : `.gm on` / `.gm off`, `.levelup 5`, `.modify 
 
 **« Une stratégie de contrôle d'application a bloqué ce fichier » (os error 4551)** : Windows 11 refuse les programmes du serveur, non signés par leurs auteurs. Sécurité Windows > Contrôle des applications et du navigateur > Paramètres du contrôle intelligent des applications > **Désactivé** (sur certaines versions, il ne peut plus être réactivé sans réinitialiser Windows ; l'antivirus reste actif). Relancez, puis JOUER ou RÉPARER. Sur un PC professionnel, voyez l'administrateur.
 
-**Le premier démarrage semble bloqué sur « Première initialisation des PlayerBots… »** : c'est la construction du cache d'équipement des bots (une dizaine de minutes, une seule fois). Laissez faire : une construction interrompue laisserait des bots mal équipés.
+**Le premier démarrage semble bloqué sur « Première initialisation des PlayerBots… »** : c'est la construction du cache d'équipement des bots (une dizaine de minutes sur un PC récent, davantage sur un petit processeur, une seule fois). Le serveur n'écrit rien pendant cette étape ; le launcher la reconnaît et patiente (jusqu'à trois heures au total). Laissez faire : une construction interrompue laisserait des bots mal équipés. En dehors de ces étapes connues, dix minutes sans aucun signe de vie du serveur font échouer le démarrage (« chargement du monde ») plutôt que d'attendre indéfiniment.
+
+**Le jeu se ferme pendant le chargement, ou la connexion au monde échoue (« délai dépassé »)** sur un PC de 4 Go ou un portable d'entrée de gamme : le serveur et ses bots occupent toute la mémoire. Enclenchez **Low Computer** sur l'accueil (§7) puis redémarrez le serveur. Fermez aussi les autres programmes gourmands (navigateur) pendant le jeu.
 
 **Écran noir ou jeu figé** : FERMER LE JEU. Changez le mode fenêtré dans Paramètres, jamais dans le jeu.
 
@@ -541,7 +555,7 @@ Dans le jeu, avec un compte GM 3 : `.gm on` / `.gm off`, `.levelup 5`, `.modify 
 
 **Identifiant ou mot de passe refusé** : vérifiez l'absence d'espace ou d'accent ; changez le mot de passe dans Comptes. Avec un profil : modifiez le profil et ressaisissez le mot de passe.
 
-**Le profil n'entre pas le mot de passe** : si le jeu affiche son contrat de licence, acceptez-le vous-même une fois (le launcher le signale et ne tape rien dans cette fenêtre). Sinon : la saisie se fait quelques secondes après l'apparition de la fenêtre ; ne cliquez pas ailleurs pendant ce temps. Sur un PC lent, l'écran de connexion peut ne pas être prêt à temps : saisissez le mot de passe vous-même, le compte reste prérempli.
+**Le profil n'entre pas le mot de passe** : si le jeu affiche son contrat de licence ou ses cinématiques d'introduction, laissez-les passer et acceptez le contrat vous-même une fois (le launcher le signale et ne tape rien avant). Sinon : la saisie se fait trois secondes après l'affichage de l'écran de connexion ; ne cliquez pas ailleurs pendant ce temps. Si le son du jeu est désactivé, le launcher ne reçoit pas ce signal et tape au bout de trente secondes ; s'il le fait trop tôt, saisissez le mot de passe vous-même, le compte reste prérempli.
 
 **Pas de draeneï ni d'elfe de sang à la création** : le compte n'a pas l'extension TBC. Les comptes créés par le launcher l'ont toujours ; pour un compte créé autrement, console : `account set addon <compte> 1`.
 

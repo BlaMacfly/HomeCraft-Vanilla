@@ -48,6 +48,8 @@ const CMSG_LOGOUT_REQUEST: u32 = 0x04B;
 const SMSG_LOGOUT_COMPLETE: u16 = 0x04D;
 const MSG_MOVE_TELEPORT_ACK: u16 = 0x0C7;
 const SMSG_NEW_WORLD: u16 = 0x03E;
+/// Vol autorisé (`Player::SetCanFly`, commande .gm fly on) : opcode 0x343 dans Opcodes.h de mangos-tbc.
+const SMSG_MOVE_SET_CAN_FLY: u16 = 0x343;
 const MSG_MOVE_WORLDPORT_ACK: u32 = 0x0DC;
 
 const AUTH_OK: u8 = 0x0C;
@@ -119,6 +121,8 @@ struct Args {
     /// Adresse du monde à utiliser à la place de celle annoncée par le royaume (tests du tunnel multijoueur sur une
     /// seule machine : les ports locaux de l'invité diffèrent de ceux de l'hôte)
     world_override: Option<String>,
+    /// Build annoncé (8606 par défaut ; 8610 = client 2.4.3 repackagé de l'utilisateur, accepté par le correctif HomeCraft)
+    build: u16,
 }
 
 fn parse_args() -> Args {
@@ -143,6 +147,7 @@ fn parse_args() -> Args {
         whisper,
         expect_reply_from: get("--expect-reply-from"),
         world_override: get("--world-override"),
+        build: get("--build").and_then(|v| v.parse().ok()).unwrap_or(BUILD),
     }
 }
 
@@ -168,7 +173,7 @@ fn realm_login(args: &Args) -> RealmLogin {
     let mut body = Vec::new();
     body.extend_from_slice(b"WoW\0");
     body.extend_from_slice(&[2, 4, 3]);
-    body.extend_from_slice(&BUILD.to_le_bytes());
+    body.extend_from_slice(&args.build.to_le_bytes());
     body.extend_from_slice(b"68x\0");
     body.extend_from_slice(b"niW\0");
     body.extend_from_slice(b"RFrf");
@@ -467,6 +472,9 @@ fn pump(w: &mut World, rx: &mpsc::Receiver<Option<Packet>>, guid: u64, t0: Insta
                 event(format!("chat type={t} from={g} text={text:?}"));
             }
         }
+        if p.opcode == SMSG_MOVE_SET_CAN_FLY {
+            event("can_fly");
+        }
     }
 }
 
@@ -497,7 +505,7 @@ fn main() {
     let server_seed = ch.body.get(0..4).unwrap_or_else(|| fail(3, "défi du monde invalide")).to_vec();
     let client_seed: [u8; 4] = rand::random();
     let digest = sha1(&[args.account.as_bytes(), &[0, 0, 0, 0], &client_seed, &server_seed, server_k(&login.key)]);
-    let mut body = (BUILD as u32).to_le_bytes().to_vec();
+    let mut body = (args.build as u32).to_le_bytes().to_vec();
     body.extend_from_slice(&0u32.to_le_bytes());
     body.extend_from_slice(args.account.as_bytes());
     body.push(0);

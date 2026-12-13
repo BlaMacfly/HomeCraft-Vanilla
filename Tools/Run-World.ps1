@@ -18,8 +18,8 @@ $ErrorActionPreference = 'Stop'
 
 & "$PSScriptRoot\Start-MariaDB.ps1"
 & "$PSScriptRoot\New-ServerConfig.ps1" -RandomBots $RandomBots
-# Royaume : seul le build 8606 est accepté (realmbuilds vide = royaume affiché hors ligne pour certains clients).
-Invoke-Sql -Database $Databases.realmd -Query "INSERT INTO realmlist (id,name,address,port,icon,realmflags,timezone,allowedSecurityLevel,population,realmbuilds) VALUES (1,'$($Layout.RealmName)','127.0.0.1',$($Layout.WorldPort),0,0,1,0,0,'$($Layout.ClientBuild)') ON DUPLICATE KEY UPDATE name='$($Layout.RealmName)', address='127.0.0.1', port=$($Layout.WorldPort), icon=0, realmbuilds='$($Layout.ClientBuild)'"
+# Royaume : builds 8606 et 8610 acceptés (realmbuilds vide = royaume affiché hors ligne pour certains clients).
+Invoke-Sql -Database $Databases.realmd -Query "INSERT INTO realmlist (id,name,address,port,icon,realmflags,timezone,allowedSecurityLevel,population,realmbuilds) VALUES (1,'$($Layout.RealmName)','127.0.0.1',$($Layout.WorldPort),0,0,1,0,0,'$($Layout.RealmBuilds)') ON DUPLICATE KEY UPDATE name='$($Layout.RealmName)', address='127.0.0.1', port=$($Layout.WorldPort), icon=0, realmbuilds='$($Layout.RealmBuilds)'"
 
 $bin = $Layout.ServerBin
 $cfg = $Layout.ServerConfig

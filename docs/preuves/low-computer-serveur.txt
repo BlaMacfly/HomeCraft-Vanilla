@@ -1,0 +1,29 @@
+﻿[14:17:00] mode normal : démarrage du serveur
+[14:18:56]    OK normal : monde opérationnel (115 s)
+[14:18:57]    mangosd.conf : MapUpdateInterval = 100 ; GridCleanUpDelay = 300000 ; Visibility.Distance = 100 / 170 / 
+533
+[14:18:57]    aiplayerbot.conf : AiPlayerbot.Enabled = 1 ; my.ini : innodb_buffer_pool_size=256M
+[14:18:57]    OK normal : valeurs du modèle dans mangosd.conf
+[14:18:57]    OK normal : MariaDB 256M
+[14:18:57]    OK normal : module de bots initialisé
+[14:18:57]    attente de 120 s
+[14:21:07]    démarrage 115 s ; après 120 s : mangosd 3336 Mo, mariadbd 190 Mo, mangosd 0.12 cœur(s)
+[14:21:14]    OK normal : arrêt propre
+[14:21:14]    OK normal : aucun processus serveur restant
+[14:21:14] mode Low Computer : démarrage du serveur
+[14:21:36]    OK Low Computer : monde opérationnel (22 s)
+[14:21:37]    mangosd.conf : MapUpdateInterval = 200 ; GridCleanUpDelay = 60000 ; Visibility.Distance = 60 / 100 / 200
+[14:21:37]    aiplayerbot.conf : AiPlayerbot.Enabled = 0 ; my.ini : innodb_buffer_pool_size=128M
+[14:21:37]    OK Low Computer : valeurs allégées dans mangosd.conf
+[14:21:37]    OK Low Computer : PlayerBots désactivés
+[14:21:37]    OK Low Computer : MariaDB 128M
+[14:21:37]    OK Low Computer : pont IA non démarré, journal explicite
+[14:21:37]    OK Low Computer : module de bots désactivé par mangosd
+[14:21:37]    attente de 120 s
+[14:23:47]    démarrage 22 s ; après 120 s : mangosd 1117 Mo, mariadbd 180 Mo, mangosd 0.04 cœur(s)
+[14:23:59]    OK Low Computer : arrêt propre
+[14:23:59]    OK Low Computer : aucun processus serveur restant
+[14:23:59] bilan des mesures :
+[14:23:59]    Low Computer : démarrage 22 s ; après 120 s : mangosd 1117 Mo, mariadbd 180 Mo, mangosd 0.04 cœur(s)
+[14:23:59]    normal : démarrage 115 s ; après 120 s : mangosd 3336 Mo, mariadbd 190 Mo, mangosd 0.12 cœur(s)
+[14:23:59] TEST RÉUSSI (14 vérifications)

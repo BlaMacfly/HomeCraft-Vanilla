@@ -1,7 +1,11 @@
 ﻿# Fonctions partagées par les scripts Tools/ de HomeCraft Edition BC. À « dot-sourcer » : . "$PSScriptRoot\Common.ps1"
 # Tous les chemins sont relatifs à la racine du projet (dossier parent de Tools/).
 
+# Racine du projet : premier dossier parent contenant Server\ (Tools\ en développement, Tools\Scripts\ dans le package
+# distribué : sans cette recherche, les scripts du package cherchaient Server\ dans Tools\).
 $script:ProjectRoot = Split-Path -Parent $PSScriptRoot
+while ($script:ProjectRoot -and -not (Test-Path (Join-Path $script:ProjectRoot 'Server'))) { $script:ProjectRoot = Split-Path -Parent $script:ProjectRoot }
+if (-not $script:ProjectRoot) { throw "Racine HomeCraft introuvable (aucun dossier Server au-dessus de $PSScriptRoot)" }
 
 function Get-ProjectPath {
     param([Parameter(Mandatory)][string]$Relative)
@@ -27,6 +31,7 @@ $script:Layout = [ordered]@{
     RealmdPort   = 3726
     WorldPort    = 8087
     ClientBuild  = 8606
+    RealmBuilds  = '8606 8610'   # 8610 : Wow.exe 2.4.3 repackagé (voir Launcher/src/paths.rs, REALM_BUILDS)
     RealmName    = 'HomeCraft BC'
 }
 

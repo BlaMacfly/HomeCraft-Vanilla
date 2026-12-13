@@ -1,0 +1,17 @@
+Mesure de l'écran de connexion du client 2.4.3.8606 frFR (copie de test), 2026-12-13.
+Script : Tests/Measure-LoginScreen.ps1 (fenêtre, Logs\SESound.log, une capture par seconde par PrintWindow).
+Temps en secondes depuis le lancement de Wow.exe.
+
+== Essai 1 : cinématiques jamais vues (movie / expansionMovie absents de Config.wtf)
+7.21 fenêtre
+13.48 SESound.log 2726 o, dernière ligne : 12/13 14:06:14.736  => End of User Settings Report
+Captures (ecran-connexion-243-essai1.png) : noir jusqu'à 15 s, logo Blizzard de 16 à 23 s, film d'introduction de TBC de 25 à 34 s (fin de la mesure) : aucun écran de connexion.
+
+== Essais 2 et 3 : cinématiques vues (SET movie "0", SET expansionMovie "0", comme dans le client de l'utilisateur)
+-- essai 2
+3.55 fenêtre
+8.15 SESound.log 2726 o, dernière ligne : 12/13 14:08:23.769  => End of User Settings Report
+-- essai 3
+1.85 fenêtre
+3.4 SESound.log 2726 o, dernière ligne : 12/13 14:08:58.471  => End of User Settings Report
+Captures (ecran-connexion-243-essais2-3.png) : écran de connexion déjà affiché à la première capture (essai 2 : 4 s ; essai 3 : 3 s), donc avant la fin de SESound.log.
