@@ -141,3 +141,57 @@ chaque core (AzerothCore stocke ses commandes en base, table `command`, et dans 
 5. Pont IA + intégration au module de bots ; `Test-AI`.
 6. Préremplissage des profils pour le client de l'édition ; `Test-Profiles`.
 7. Traductions EN, manuel et schémas, rapport de validation, version 1.0.0.
+
+## 9. Ajouts des versions 1.0.1 et 1.0.2 (à porter après la 1.0.0)
+
+Le multijoueur intégré (`network.rs`, `nat.rs`, `ui/multiplayer.rs`) n'a **pas changé** depuis la 1.0.0 (`git diff 9ce3938..HEAD
+-- Launcher/src/network.rs Launcher/src/nat.rs` est vide) : vérifier seulement que la copie de l'édition est à jour et que
+`Test-Network` (TCP et `-QuicOnly`) passe toujours. Ce qui est nouveau :
+
+### 9.1 Bouton « Low Computer » (commit `6a50526`)
+
+Pour les PC de 4 Go (cas réel : portable Celeron N4120, 3,8 Go, serveur saturé et client à court de mémoire graphique au
+chargement du monde). Un bouton à bascule sur l'accueil, enregistré dans les réglages, pris en compte au démarrage suivant :
+- `settings.rs` : `low_computer: bool` (défaut faux) et `bots_active()` = bots activés **et** pas Low Computer ; partout où
+  le launcher décidait selon « bots activés », passer par `bots_active()`.
+- `server.rs` : table `LOW_COMPUTER_WORLD` appliquée à la configuration du monde après les options ordinaires
+  (`MapUpdateInterval` 200, `GridCleanUpDelay` 60000, `Visibility.Distance.Continents` 60, `Visibility.Distance.Instances`
+  100) ; module de bots désactivé (`AiPlayerbot.Enabled = 0`). **Vérifier les noms de clés dans les `.conf.dist` du core de
+  l'édition** (mangos-tbc, AzerothCore : distances de visibilité, champs de bataille et arènes compris) et n'utiliser que des
+  clés qui existent.
+- `db.rs` (`write_my_ini`) : `innodb_buffer_pool_size` 128M au lieu de 256M.
+- `orchestrator.rs` : pas de pont IA en Low Computer (`ai_bridge::stop()`), ligne de journal explicite.
+- `ui.rs` : `low_computer_toggle` (toggle_value « Low Computer », infobulle des effets, mention orange, avis « pris en compte
+  au prochain démarrage » si le serveur tourne) ; onglet PlayerBots grisé avec l'infobulle « Option non disponible en mode
+  Low Computer » (`add_enabled(...).on_disabled_hover_text`), retour à l'accueil s'il était ouvert ; accueil : PlayerBots
+  « désactivés (Low Computer) ». Traductions FR/EN.
+- Mesuré sur Vanilla : mangosd 498 Mo et MariaDB 173 Mo après 2 min (plus de 3 Go avec 100-200 bots), démarrage 36 s.
+  Refaire la mesure sur l'édition (le monde WotLK est plus lourd) et l'écrire dans le manuel (§ Low Computer, prérequis,
+  dépannage « le jeu se ferme pendant le chargement ») et dans le LISEZMOI du package.
+
+### 9.2 Premier démarrage patient (commit `ef8e4bf`)
+
+Au tout premier démarrage avec bots, le module playerbots de CMaNGOS construit son cache d'équipement
+(`Building equipment cache …`, table `ai_playerbot_equip_cache`) **sans rien écrire pendant 6 à 10 minutes** (plus sur un
+petit processeur), puis le relit en base aux démarrages suivants. Le délai d'attente du monde (600 s) faisait échouer le
+premier démarrage, à chaque essai, sur un PC lent. Correctif : `server.rs`, `Mangosd.long_step` (drapeau posé par le
+lecteur de console quand la ligne contient une étape longue connue, `LONG_STEPS`, effacé à la ligne suivante) ;
+`orchestrator.rs` repousse l'échéance de 10 min tant que le drapeau est posé, dans la limite d'une heure, et affiche
+`MSG_WORLD_FIRST_BOTS`. **Chercher les étapes longues et muettes du module de bots de l'édition** (même module ike3 pour
+mangos-tbc ; mod-playerbots pour AzerothCore : mesurer un premier démarrage sur une base neuve et regarder où la console se
+tait) et les mettre dans `LONG_STEPS`. `Test-Integration` doit partir d'une base neuve pour couvrir ce cas.
+
+### 9.3 Profils, client d'origine : mot de passe saisi quand l'écran de connexion est prêt (commit `fe2977e`)
+
+Au premier lancement à froid, l'écran de connexion arrivait ~13 s après la fenêtre et le mot de passe était tapé trop tôt.
+`client.rs` : `type_into_login` attend dans `Logs\Sound.log` la ligne « Sound::Initialize() complete » puis 3 s (repli 30 s).
+Vérifier que le client 2.4.3 / 3.3.5 écrit le même signal (sinon en trouver un autre), puis `Test-Profiles` à froid.
+
+### 9.4 Non applicable aux éditions BC et WotLK
+
+- `.gm fly` (1.0.2) : correctif propre au client 1.12, qui n'a pas de vol ; les clients 2.4.3 et 3.3.5 volent nativement.
+  Vérifier seulement que `.gm fly on` marche avec le core de l'édition.
+- Correctif Benilla (`UnitDebuff`, 1.0.2) : Benilla est un client 1.12.
+
+Ensuite : `Test-Integration`, `Test-Dependencies`, version 1.0.1 de l'édition, CHANGELOG, rapport de validation avec
+preuves, commit et push (aucun secret), package portable sans client.
