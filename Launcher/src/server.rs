@@ -17,6 +17,22 @@ mod console_tests {
         }
         assert_eq!(super::decode_console_line("déjà".as_bytes()), "déjà");
     }
+
+    #[test]
+    fn low_computer_cles_du_modele() {
+        // Les clés du mode Low Computer doivent exister telles quelles dans le mangosd.conf.dist de mangos-tbc, sinon
+        // set_conf_value échouerait à la génération de la configuration (HOMECRAFT_BC_ROOT : racine d'une installation).
+        let base = std::env::var("HOMECRAFT_BC_ROOT").map(std::path::PathBuf::from).unwrap_or_else(|_| std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(".."));
+        let Ok(tpl) = std::fs::read_to_string(base.join("Server").join("mangos-tbc").join("mangosd.conf.dist")) else {
+            eprintln!("mangosd.conf.dist introuvable : test ignoré");
+            return;
+        };
+        let mut conf: Vec<String> = tpl.lines().map(String::from).collect();
+        for (k, v) in super::LOW_COMPUTER_WORLD {
+            super::set_conf_value(&mut conf, k, v).unwrap_or_else(|e| panic!("{k} : {e}"));
+            assert!(conf.iter().any(|l| *l == format!("{k} = {v}")), "{k} non écrit");
+        }
+    }
 }
 use crate::paths::{Layout, CLIENT_BUILD, DB_CHARACTERS, DB_LOGS, DB_REALMD, DB_WORLD, MARIADB_PORT, REALMD_PORT, REALM_NAME, WORLD_PORT};
 use crate::settings::Settings;
@@ -70,6 +86,20 @@ pub fn decode_console_line(b: &[u8]) -> String {
     unsafe { MultiByteToWideChar(CP_OEMCP, 0, b.as_ptr(), b.len() as i32, w.as_mut_ptr(), n) };
     String::from_utf16_lossy(&w)
 }
+
+/// Mode Low Computer : valeurs de mangosd.conf qui allègent le serveur pour un PC modeste (4 Go, processeur lent). Clés
+/// relevées dans le mangosd.conf.dist de mangos-tbc (valeurs du modèle en commentaire). Les bots (le plus gros de la
+/// charge) sont en plus coupés dans aiplayerbot.conf, la base réduit sa mémoire (my.ini) et le pont IA n'est pas démarré.
+pub const LOW_COMPUTER_WORLD: &[(&str, &str)] = &[
+    // Mise à jour des cartes deux fois moins fréquente (modèle : 100 ms) : moitié moins de calcul, jeu fluide.
+    ("MapUpdateInterval", "200"),
+    // Zones vides déchargées au bout d'une minute au lieu de cinq (modèle : 300000) : moins de mémoire.
+    ("GridCleanUpDelay", "60000"),
+    // Distances de visibilité réduites (modèle : 100 / 170 / 533 m) : moins d'objets suivis et envoyés au client.
+    ("Visibility.Distance.Continents", "60"),
+    ("Visibility.Distance.Instances", "100"),
+    ("Visibility.Distance.BGArenas", "200"),
+];
 
 fn db_info(creds: &crate::credentials::DbCredentials, db: &str) -> String {
     format!("\"127.0.0.1;{MARIADB_PORT};{};{};{db}\"", creds.user, creds.password)
@@ -147,6 +177,12 @@ pub fn generate_configs(layout: &Layout, db: &MariaDb, settings: &Settings) -> R
             set_conf_value(&mut m, opt.key, &crate::conf_catalog::conf_value(opt, v))?;
         }
     }
+    // Mode Low Computer : serveur allégé (prioritaire sur l'onglet Monde ; PlayerBots coupés plus bas).
+    if settings.low_computer {
+        for (k, v) in LOW_COMPUTER_WORLD {
+            set_conf_value(&mut m, k, v)?;
+        }
+    }
     write_conf(layout, "mangosd", &m)?;
 
     // aiplayerbot.conf (module cmangos/playerbots compilé dans le build « with-all »)
@@ -156,7 +192,7 @@ pub fn generate_configs(layout: &Layout, db: &MariaDb, settings: &Settings) -> R
         // Certaines clés ne sont que commentées dans le modèle (AiPlayerbot.LevelCheck) : ajoutées en fin de fichier.
         set_or_append(&mut b, opt.key, &crate::conf_catalog::conf_value(opt, v));
     }
-    if !settings.partybots_enabled {
+    if !settings.bots_active() {
         set_conf_value(&mut b, "AiPlayerbot.Enabled", "0")?;
     }
     // Comptes de bots aléatoires : 10 personnages au plus par compte ; un compte pour 9 bots (marge).
@@ -250,7 +286,14 @@ pub struct Mangosd {
     child: Child,
     stdin: Option<ChildStdin>,
     pub world_ready: Arc<AtomicBool>,
+    /// Vrai pendant une étape longue et muette du premier démarrage (LONG_STEPS) : l'attente du monde est prolongée.
+    pub long_step: Arc<AtomicBool>,
 }
+
+/// Étapes du module playerbots qui n'écrivent rien sur la console pendant plusieurs minutes, au premier démarrage
+/// seulement (RandomItemMgr.cpp) : construction du cache d'équipement (10 min 30 et 1,56 million de lignes mesurées,
+/// Documentation/03-Launcher-Adaptation-BC.md) et du cache d'objets aléatoires (environ 16 000 insertions une à une).
+pub const LONG_STEPS: &[&str] = &["Building equipment cache", "Building random item cache"];
 
 impl Mangosd {
     /// Démarre mangosd avec sa console sur l'entrée standard ; chaque ligne de sortie est envoyée dans `sink`.
@@ -276,6 +319,7 @@ impl Mangosd {
             .spawn()
             .map_err(|e| format!("mangosd : {e}"))?;
         let world_ready = Arc::new(AtomicBool::new(false));
+        let long_step = Arc::new(AtomicBool::new(false));
         let stdin = child.stdin.take();
         let stdout = child.stdout.take().ok_or("sortie standard de mangosd indisponible")?;
         let stderr = child.stderr.take().ok_or("sortie d'erreur de mangosd indisponible")?;
@@ -284,6 +328,7 @@ impl Mangosd {
         for (reader, is_err) in [(Box::new(stdout) as Box<dyn std::io::Read + Send>, false), (Box::new(stderr), true)] {
             let sink = sink.clone();
             let ready = world_ready.clone();
+            let long = long_step.clone();
             let mut file = file.as_ref().and_then(|f| f.try_clone().ok());
             std::thread::spawn(move || {
                 let mut reader = BufReader::new(reader);
@@ -297,6 +342,7 @@ impl Mangosd {
                             if line.is_empty() {
                                 continue;
                             }
+                            long.store(LONG_STEPS.iter().any(|k| line.contains(k)), Ordering::SeqCst);
                             if line.contains("World initialized") {
                                 ready.store(true, Ordering::SeqCst);
                             }
@@ -309,7 +355,7 @@ impl Mangosd {
                 }
             });
         }
-        Ok(Mangosd { child, stdin, world_ready })
+        Ok(Mangosd { child, stdin, world_ready, long_step })
     }
 
     /// Prêt = port du monde ouvert ET « CMANGOS: World initialized » lu sur la console.

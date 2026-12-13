@@ -217,7 +217,7 @@ pub fn spawn(layout: Layout, settings: Settings) -> (Arc<Mutex<Snapshot>>, Sende
         db_up: false,
         realmd_up: false,
         world_up: false,
-        bots_enabled: settings.partybots_enabled,
+        bots_enabled: settings.bots_active(),
         client: ClientInfo::default(),
         online: 0,
         logs: VecDeque::new(),
@@ -491,7 +491,7 @@ impl Orchestrator {
             Command::OpenHeidi => self.open_heidi(),
             Command::SettingsChanged(s) => {
                 self.settings = s;
-                self.shared.lock().unwrap().bots_enabled = self.settings.partybots_enabled;
+                self.shared.lock().unwrap().bots_enabled = self.settings.bots_active();
                 self.verify(false);
             }
             Command::InstallTo(dest) => self.install_to(&dest),
@@ -1282,27 +1282,44 @@ impl Orchestrator {
         }
         self.log(format!("realmd opérationnel sur 127.0.0.1:{REALMD_PORT}"));
 
-        // Pont IA (si activé) avant mangosd : le module playerbots s'y adresse dès les premières discussions.
-        match crate::ai_bridge::restart(&self.layout) {
-            Ok(true) => self.log(format!("pont IA opérationnel sur 127.0.0.1:{}", crate::ai_bridge::BRIDGE_PORT)),
-            Ok(false) => {}
-            Err(e) => self.log(format!("pont IA non démarré : {e} — les bots répondront de façon classique")),
+        // Pont IA (si activé) avant mangosd : le module playerbots s'y adresse dès les premières discussions. Inutile en
+        // mode Low Computer (PlayerBots coupés).
+        if self.settings.low_computer {
+            crate::ai_bridge::stop();
+            self.log("mode Low Computer : serveur allégé, PlayerBots et pont IA désactivés");
+        } else {
+            match crate::ai_bridge::restart(&self.layout) {
+                Ok(true) => self.log(format!("pont IA opérationnel sur 127.0.0.1:{}", crate::ai_bridge::BRIDGE_PORT)),
+                Ok(false) => {}
+                Err(e) => self.log(format!("pont IA non démarré : {e} — les bots répondront de façon classique")),
+            }
         }
         self.set(State::StartingWorld, tr!(MSG_WORLD), 0.7);
         let mut m = match Mangosd::start(&self.layout, self.log_tx.clone()) {
             Ok(m) => m,
             Err(e) => return self.fail_ret("démarrage mangosd", e),
         };
-        // Délai long : au tout premier démarrage, le module PlayerBots construit son cache d'équipement (plusieurs millions
-        // de lignes, un seul cœur, plusieurs dizaines de minutes). Une construction interrompue laisserait un cache partiel
-        // que le module rechargerait tel quel ensuite : on attend tant que mangosd tourne (plafond 3 h).
-        let deadline = std::time::Instant::now() + Duration::from_secs(3 * 3600);
+        // Attente du monde : 10 min sans aucune sortie de mangosd font échouer le démarrage (serveur bloqué). Toute ligne
+        // de la console repousse l'échéance ; une étape longue et muette connue (server::LONG_STEPS : cache d'équipement
+        // des bots au tout premier démarrage, plusieurs millions de lignes sur un seul cœur, plusieurs dizaines de minutes
+        // sur un PC lent) la repousse tant qu'elle dure. Une construction interrompue laisserait un cache partiel que le
+        // module rechargerait tel quel ensuite : plafond total de 3 h.
+        let started = std::time::Instant::now();
+        let cap = started + Duration::from_secs(3 * 3600);
+        let mut deadline = started + Duration::from_secs(600);
+        let mut long_notice = false;
         loop {
             while let Ok(l) = self.log_rx.try_recv() {
-                if l.contains("Building equipment cache") {
-                    self.set(State::StartingWorld, tr!(MSG_BOTS_FIRST_INIT), 0.75);
-                }
+                deadline = (std::time::Instant::now() + Duration::from_secs(600)).min(cap);
                 self.log(l);
+            }
+            if m.long_step.load(std::sync::atomic::Ordering::SeqCst) {
+                deadline = (std::time::Instant::now() + Duration::from_secs(600)).min(cap);
+                if !long_notice {
+                    long_notice = true;
+                    self.set(State::StartingWorld, tr!(MSG_BOTS_FIRST_INIT), 0.75);
+                    self.log("premier démarrage : préparation de l'équipement des bots (une seule fois, souvent plus de 10 minutes)");
+                }
             }
             match m.wait_ready(Duration::from_millis(500)) {
                 Ok(()) => break,
@@ -1390,7 +1407,7 @@ impl Orchestrator {
                         ", profil « {label} » : compte prérempli (Config.wtf){}{}{}",
                         if *character { ", personnage présélectionné" } else { "" },
                         if *password_typed { ", mot de passe saisi dans la fenêtre du client" } else { "" },
-                        if *agreements_pending { ", mot de passe NON saisi : contrat de licence ou conditions d'utilisation pas encore acceptés dans le client" } else { "" }
+                        if *agreements_pending { ", mot de passe NON saisi : contrat de licence, conditions d'utilisation ou cinématiques d'introduction pas encore passés dans le client" } else { "" }
                     ),
                 };
                 if matches!(mode, client::PrefillMode::Config { agreements_pending: true, .. }) {

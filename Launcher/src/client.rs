@@ -199,7 +199,8 @@ pub enum PrefillMode {
     None,
     /// `SET accountName` (et `lastCharacterIndex`) dans Config.wtf ; mot de passe saisi dans la fenêtre du client.
     /// `agreements_pending` : mot de passe enregistré mais NON saisi, le contrat de licence ou les conditions
-    /// d'utilisation n'ayant pas encore été acceptés dans ce client (fenêtre de contrat au lieu de l'écran de connexion).
+    /// d'utilisation n'ayant pas encore été acceptés dans ce client (fenêtre de contrat au lieu de l'écran de connexion),
+    /// ou ses cinématiques d'introduction pas encore vues (voir `login_screen_direct`).
     Config { password_typed: bool, character: bool, agreements_pending: bool },
 }
 
@@ -207,14 +208,25 @@ pub enum PrefillMode {
 /// `readEULA` et `readTOS` de Config.wtf, écrites par le client lui-même ; relevées dans Wow.exe 8606). Le launcher ne
 /// les écrit jamais : accepter ces contrats revient au joueur.
 pub fn agreements_accepted(dir: &Path) -> bool {
-    let cfg = std::fs::read_to_string(dir.join("WTF").join("Config.wtf")).unwrap_or_default();
-    let set = |key: &str| {
-        cfg.lines().any(|l| {
-            let mut it = l.trim().strip_prefix("SET ").unwrap_or("").splitn(2, char::is_whitespace);
-            it.next().map(|k| k.eq_ignore_ascii_case(key)).unwrap_or(false) && it.next().map(|v| v.trim().trim_matches('"') == "1").unwrap_or(false)
-        })
-    };
-    set("readEULA") && set("readTOS")
+    cvar(dir, "readEULA").as_deref() == Some("1") && cvar(dir, "readTOS").as_deref() == Some("1")
+}
+
+/// Le client s'ouvre-t-il directement sur l'écran de connexion ? Contrats acceptés ET cinématiques déjà vues : tant que
+/// `movie` et `expansionMovie` ne valent pas 0 (le client les écrit après les avoir jouées), il joue d'abord le logo
+/// Blizzard puis l'introduction de The Burning Crusade (mesuré le 2026-12-13 : toujours en vidéo 34 s après le
+/// lancement), et un mot de passe tapé pendant ce temps serait perdu.
+pub fn login_screen_direct(dir: &Path) -> bool {
+    agreements_accepted(dir) && cvar(dir, "movie").as_deref() == Some("0") && cvar(dir, "expansionMovie").as_deref() == Some("0")
+}
+
+/// Valeur d'une variable `SET clé "valeur"` de WTF\Config.wtf (nom insensible à la casse).
+fn cvar(dir: &Path, key: &str) -> Option<String> {
+    let cfg = std::fs::read_to_string(dir.join("WTF").join("Config.wtf")).ok()?;
+    cfg.lines().rev().find_map(|l| {
+        let mut it = l.trim().strip_prefix("SET ")?.splitn(2, char::is_whitespace);
+        it.next().filter(|k| k.eq_ignore_ascii_case(key))?;
+        Some(it.next()?.trim().trim_matches('"').to_string())
+    })
 }
 
 /// Lance le client, avec le préremplissage d'un profil le cas échéant. Le client 2.4.3 n'a aucun moyen officiel de
@@ -237,15 +249,18 @@ pub fn launch_with(dir: &Path, prefill: Option<&Prefill>) -> Result<(Child, Pref
         }
         set_config_wtf(dir, &values)?;
         // Contrats pas encore acceptés : le client s'ouvre sur la fenêtre du contrat, pas sur l'écran de connexion. Les
-        // frappes (et Entrée) n'y sont jamais envoyées : seul le joueur accepte ou refuse.
-        let accepted = agreements_accepted(dir);
+        // frappes (et Entrée) n'y sont jamais envoyées : seul le joueur accepte ou refuse. Même chose tant que les
+        // cinématiques d'introduction n'ont pas été vues (elles passent avant l'écran de connexion).
+        let accepted = login_screen_direct(dir);
         type_password = if accepted { p.password.clone() } else { None };
         mode = PrefillMode::Config { password_typed: type_password.is_some(), character: p.character_index.is_some(), agreements_pending: p.password.is_some() && !accepted };
     }
     let child = cmd.spawn().map_err(|e| format!("WoW.exe : {e}"))?;
     if let Some(pw) = type_password {
         let pid = child.id();
-        std::thread::spawn(move || type_into_login(pid, &pw));
+        let logs = dir.join("Logs");
+        let launched = std::time::SystemTime::now();
+        std::thread::spawn(move || type_into_login(pid, &logs, launched, &pw));
     }
     Ok((child, mode))
 }
@@ -304,9 +319,9 @@ fn main_window_of(pid: u32) -> Option<windows_sys::Win32::Foundation::HWND> {
 }
 
 /// Saisie du mot de passe dans l'écran de connexion du client lancé par le launcher : attend sa fenêtre (90 s au plus),
-/// laisse l'écran de connexion se charger, puis envoie les caractères et Entrée à cette fenêtre (le champ mot de passe
-/// a le focus quand le nom de compte est mémorisé). Abandon silencieux si le client se ferme.
-fn type_into_login(pid: u32, password: &str) {
+/// puis que l'écran de connexion soit prêt, et envoie les caractères et Entrée à cette fenêtre (le champ mot de passe a
+/// le focus quand le nom de compte est mémorisé). Abandon silencieux si le client se ferme.
+fn type_into_login(pid: u32, logs: &Path, launched: std::time::SystemTime, password: &str) {
     use windows_sys::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_CHAR, WM_KEYDOWN, WM_KEYUP};
     let start = std::time::Instant::now();
     let hwnd = loop {
@@ -318,7 +333,10 @@ fn type_into_login(pid: u32, password: &str) {
         }
         std::thread::sleep(std::time::Duration::from_millis(500));
     };
-    std::thread::sleep(std::time::Duration::from_secs(LOGIN_SCREEN_DELAY_SECS));
+    wait_login_screen(logs, launched);
+    if main_window_of(pid).is_none() {
+        return;
+    }
     for u in password.encode_utf16() {
         unsafe { PostMessageW(hwnd, WM_CHAR, u as usize, 1) };
         std::thread::sleep(std::time::Duration::from_millis(15));
@@ -331,9 +349,31 @@ fn type_into_login(pid: u32, password: &str) {
     }
 }
 
-/// Délai entre l'apparition de la fenêtre du client et l'écran de connexion prêt à recevoir la saisie (à confirmer
-/// par Tests\Test-Profiles.ps1 sur le client 2.4.3 ; 8 s suffisaient au 1.12.1).
-pub const LOGIN_SCREEN_DELAY_SECS: u64 = 8;
+/// Écran de connexion prêt. Le client 2.4.3 n'écrit pas le Sound.log du 1.12.1 mais Logs\SESound.log, terminé par
+/// « End of User Settings Report » une fois le son initialisé. Mesuré le 2026-12-13 sur 8606 frFR, cinématiques déjà
+/// vues : écran de connexion affiché à 3-4 s, SESound.log terminé à 3,4 puis 8,2 s, donc après l'écran (signal prudent).
+/// Sans ce signal (son désactivé), délai de secours ; puis une marge pour l'affichage.
+fn wait_login_screen(logs: &Path, launched: std::time::SystemTime) {
+    let sound = logs.join("SESound.log");
+    let start = std::time::Instant::now();
+    while start.elapsed() < std::time::Duration::from_secs(LOGIN_SCREEN_FALLBACK_SECS) {
+        if sound_ready(&sound, launched) {
+            std::thread::sleep(std::time::Duration::from_secs(LOGIN_SCREEN_MARGIN_SECS));
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(300));
+    }
+}
+
+/// SESound.log réécrit depuis le lancement et terminé (le client le recrée à chaque lancement).
+fn sound_ready(sound: &Path, launched: std::time::SystemTime) -> bool {
+    let fresh = std::fs::metadata(sound).and_then(|m| m.modified()).map(|t| t >= launched).unwrap_or(false);
+    fresh && std::fs::read_to_string(sound).map(|t| t.contains("End of User Settings Report")).unwrap_or(false)
+}
+
+/// Délai de secours si le client n'écrit pas SESound.log ; marge après le signal « écran prêt ».
+pub const LOGIN_SCREEN_FALLBACK_SECS: u64 = 30;
+pub const LOGIN_SCREEN_MARGIN_SECS: u64 = 3;
 
 #[cfg(test)]
 mod tests {
@@ -356,6 +396,21 @@ mod tests {
         assert!(!super::agreements_accepted(&dir));
         std::fs::write(&cfg, "SET readEULA \"1\"\r\nSET readTOS \"1\"\r\n").unwrap();
         assert!(super::agreements_accepted(&dir));
+        // Contrats acceptés mais cinématiques pas encore vues : pas d'écran de connexion direct.
+        assert!(!super::login_screen_direct(&dir));
+        std::fs::write(&cfg, "SET readEULA \"1\"\r\nSET readTOS \"1\"\r\nSET movie \"0\"\r\nSET expansionMovie \"1\"\r\n").unwrap();
+        assert!(!super::login_screen_direct(&dir));
+        std::fs::write(&cfg, "SET readEULA \"1\"\r\nSET readTOS \"1\"\r\nSET movie \"0\"\r\nSET expansionMovie \"0\"\r\n").unwrap();
+        assert!(super::login_screen_direct(&dir));
+        // Signal « écran prêt » : SESound.log terminé et écrit depuis le lancement.
+        let logs = dir.join("Logs");
+        std::fs::create_dir_all(&logs).unwrap();
+        let before = std::time::SystemTime::now() - std::time::Duration::from_secs(5);
+        std::fs::write(logs.join("SESound.log"), "=> Game Sound is ready.\r\n").unwrap();
+        assert!(!super::sound_ready(&logs.join("SESound.log"), before));
+        std::fs::write(logs.join("SESound.log"), "=> End of User Settings Report\r\n").unwrap();
+        assert!(super::sound_ready(&logs.join("SESound.log"), before));
+        assert!(!super::sound_ready(&logs.join("SESound.log"), std::time::SystemTime::now() + std::time::Duration::from_secs(60)));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

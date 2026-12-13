@@ -1,6 +1,6 @@
 [package]
 name = "homecraft-bc-launcher"
-version = "1.0.0"
+version = "1.0.1"
 edition = "2024"
 license-file = "../LICENCE.txt"
 description = "HomeCraft Edition BC — launcher du serveur local World of Warcraft 2.4.3 solo"

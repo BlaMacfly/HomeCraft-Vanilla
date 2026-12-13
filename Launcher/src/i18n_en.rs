@@ -328,6 +328,6 @@ pub const SET_AHBOT_HINT: &str = "The CMaNGOS AHBot sells and buys, in every auc
 pub fn profile_already_running(name: &str) -> String {
     format!("Profile \"{name}\" already has a client open.")
 }
-pub const PROFILE_AGREEMENTS: &str = "The game first shows its license agreement or terms of use: accept them yourself in the game (once). The profile password is not typed until they are accepted; the account stays filled in.";
+pub const PROFILE_AGREEMENTS: &str = "The game first shows its license agreement or terms of use: accept them yourself in the game (once), after the intro movies. The profile password is not typed before that; the account stays filled in.";
 pub const NET_NOT_GUEST: &str = "Join a game first (Multiplayer tab).";
 pub const NET_GUEST_NO_SERVER: &str = "You joined a host's game: your local server cannot start until you leave that game (Multiplayer tab).";

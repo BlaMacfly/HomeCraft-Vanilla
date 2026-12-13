@@ -1254,8 +1254,10 @@ mod tests {
     }
 
     fn wait_link(g: &Guest, want: GuestLink) -> bool {
+        // 20 s : une révocation n'est vue par l'invité qu'au ping suivant (3 s), puis à la reconnexion (5 s plus tard) ;
+        // 8 à 9 s mesurées, l'ancienne limite de 10 s échouait sous charge.
         let start = Instant::now();
-        while start.elapsed() < Duration::from_secs(10) {
+        while start.elapsed() < Duration::from_secs(20) {
             if g.link() == want {
                 return true;
             }
