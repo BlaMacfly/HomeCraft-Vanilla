@@ -1,5 +1,25 @@
 # Historique — HomeCraft Edition WoTLK
 
+## 1.0.2 (en cours de validation, 2026-12-14)
+
+- **Défis Sylvania à jour** : `mod-challenge-modes` et le nouveau module **`mod-survival`** viennent du dépôt
+  `BlaMacfly/Sylvania-Challenges` v1.0.0-beta.2 (commit `545def6c`, épinglé dans `Build/manifest.json`, installé dans les
+  sources du cœur par `Build/Update-SylvaniaChallenges.ps1`). Le module embarqué jusqu'ici était l'état de production du
+  2026-10-15 (Martyr déjà présent, sans Survival). Dix défis à l'autel des zones de départ, dont **Survival** (faim,
+  soif, froid ; version de test du dépôt). Survival apparaît dans l'onglet Modules (activé à la première génération).
+- **Addon Sylvania Survival 0.2.0** livré avec le launcher (`Server\AddOns`) et copié dans `Interface\AddOns` du client
+  3.3.5a à chaque lancement s'il manque ou a changé (les autres addons ne sont pas touchés).
+- **Correctifs SQL appliqués une fois par base, même sur une installation existante** : `Server\Database\migrations\<base>`
+  (colonne `account.vp`, tables `character_challenges` et `character_martyr_mode`, autel 254605, aura de faim 900101),
+  suivis dans la table `homecraft_migrations` de chaque base ; fichiers idempotents ; un échec est journalisé sans bloquer
+  le démarrage.
+- **Corrigé : défis perdus à la reconnexion** : `EnablePlayerSettings` valait 0 (modèle du cœur), donc
+  `character_settings`, où les défis enregistrent le choix de chaque personnage, n'était ni chargé ni enregistré
+  (`Player::_LoadCharacterSettings` et `_SavePlayerSettings` sortent aussitôt, `PlayerSettings.cpp` du cœur). Le
+  launcher force désormais `EnablePlayerSettings = 1` (et `AddonChannel = 1`, nécessaire aux jauges de l'addon).
+- Client de test du protocole : téléportation proche acquittée, utilisation d'un objet et choix d'une option de dialogue
+  (`--gossip-go`), messages répétables (`--say`, `--after-say`) ; Test-Integration active Survival à l'autel.
+
 ## 1.0.1 (en cours de validation, 2026-12-13)
 
 Reprend les apports de HomeCraft Edition Vanilla 1.0.1 et 1.0.2 (section 9 du cahier `12-Portage-Fonctions-1.0.md`) ;

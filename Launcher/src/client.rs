@@ -302,6 +302,44 @@ pub fn configure(info: &ClientInfo, windowed: bool, realm_name: &str) -> Result<
     merge_config_wtf(&cfg, &managed)
 }
 
+/// Addons livrés avec le package (`Server/AddOns/<nom>`, par exemple SylvaniaSurvival des défis Sylvania) copiés dans
+/// `Interface/AddOns` du client 3.3.5a avant chaque lancement : un fichier n'est réécrit que s'il diffère, les fichiers
+/// ajoutés par le joueur ne sont jamais supprimés. Le client 3.4.3 (interface 3.4) n'est pas concerné.
+/// Renvoie les addons installés ou mis à jour.
+pub fn install_addons(info: &ClientInfo, bundled: &Path) -> Result<Vec<String>, String> {
+    let mut changed = Vec::new();
+    if info.is_classic() {
+        return Ok(changed);
+    }
+    let Ok(rd) = std::fs::read_dir(bundled) else { return Ok(changed) };
+    let target = info.dir.join("Interface").join("AddOns");
+    for addon in rd.filter_map(Result::ok).filter(|e| e.path().is_dir()) {
+        let name = addon.file_name().to_string_lossy().to_string();
+        if copy_tree_if_changed(&addon.path(), &target.join(&name))? > 0 {
+            changed.push(name);
+        }
+    }
+    Ok(changed)
+}
+
+fn copy_tree_if_changed(src: &Path, dst: &Path) -> Result<usize, String> {
+    let mut n = 0;
+    std::fs::create_dir_all(dst).map_err(|e| format!("{} : {e}", dst.display()))?;
+    for e in std::fs::read_dir(src).map_err(|e| format!("{} : {e}", src.display()))?.filter_map(Result::ok) {
+        let (from, to) = (e.path(), dst.join(e.file_name()));
+        if from.is_dir() {
+            n += copy_tree_if_changed(&from, &to)?;
+        } else {
+            let data = std::fs::read(&from).map_err(|e| format!("{} : {e}", from.display()))?;
+            if std::fs::read(&to).ok().as_deref() != Some(&data[..]) {
+                std::fs::write(&to, &data).map_err(|e| format!("{} : {e}", to.display()))?;
+                n += 1;
+            }
+        }
+    }
+    Ok(n)
+}
+
 /// Préremplissage de la connexion par un profil.
 pub struct Prefill {
     pub account: String,
@@ -473,4 +511,25 @@ pub const LOGIN_SCREEN_MARGIN_SECS: u64 = 3;
 /// Noms des processus du jeu à fermer de force (FERMER LE JEU).
 pub fn game_process_names(info: &ClientInfo) -> &'static [&'static str] {
     if info.is_classic() { &["WowClassic.exe", "Arctium WoW Launcher.exe"] } else { WOTLK_EXES }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::copy_tree_if_changed;
+
+    #[test]
+    fn addons_copies_sans_reecriture_inutile() {
+        let base = std::env::temp_dir().join(format!("hc-addons-{}", std::process::id()));
+        let (src, dst) = (base.join("src").join("SylvaniaSurvival"), base.join("dst").join("SylvaniaSurvival"));
+        std::fs::create_dir_all(src.join("Textures")).unwrap();
+        std::fs::write(src.join("SylvaniaSurvival.toc"), "## Interface: 30300\n").unwrap();
+        std::fs::write(src.join("Textures").join("Food.tga"), [1u8, 2, 3]).unwrap();
+        assert_eq!(copy_tree_if_changed(&src, &dst).unwrap(), 2);
+        std::fs::write(dst.join("perso.txt"), "réglage du joueur").unwrap();
+        assert_eq!(copy_tree_if_changed(&src, &dst).unwrap(), 0, "rien ne change, rien n'est réécrit");
+        std::fs::write(src.join("SylvaniaSurvival.toc"), "## Interface: 30300\n## Version: 0.2.1\n").unwrap();
+        assert_eq!(copy_tree_if_changed(&src, &dst).unwrap(), 1);
+        assert!(dst.join("perso.txt").is_file(), "les fichiers du joueur sont conservés");
+        let _ = std::fs::remove_dir_all(&base);
+    }
 }

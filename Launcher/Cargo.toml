@@ -1,6 +1,6 @@
 [package]
 name = "homecraft-wotlk-launcher"
-version = "1.0.1"
+version = "1.0.2"
 edition = "2024"
 license-file = "../LICENCE.txt"
 description = "HomeCraft Edition WoTLK — launcher du serveur local World of Warcraft 3.3.5a (The Kingdom of Sylvania) avec playerbots"

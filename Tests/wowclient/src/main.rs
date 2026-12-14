@@ -41,6 +41,15 @@ const SMSG_TIME_SYNC_REQ: u16 = 0x390;
 const SMSG_MOVE_SET_CAN_FLY: u16 = 0x343;
 const SMSG_MOVE_UNSET_CAN_FLY: u16 = 0x344;
 const CMSG_TIME_SYNC_RESP: u32 = 0x391;
+const MSG_MOVE_TELEPORT_ACK: u16 = 0x0C7;
+const CMSG_GAMEOBJ_USE: u32 = 0x0B1;
+const CMSG_GOSSIP_SELECT_OPTION: u32 = 0x17C;
+const SMSG_GOSSIP_MESSAGE: u16 = 0x17D;
+/// HighGuid::GameObject d'AzerothCore : guid = (0xF110 << 48) | (entrée << 24) | numéro d'apparition
+#[allow(dead_code)] // tests : construction d’un guid d’objet
+const HIGHGUID_GAMEOBJECT: u64 = 0xF110;
+const SMSG_UPDATE_OBJECT: u16 = 0x0A9;
+const SMSG_COMPRESSED_UPDATE_OBJECT: u16 = 0x1F6;
 
 const AUTH_OK: u8 = 0x0C;
 const AUTH_ALREADY_ONLINE: u8 = 0x1D;
@@ -138,7 +147,12 @@ struct Args {
     stay: u64,
     afk: bool,
     logout_while_afk: bool,
-    say: Option<String>,
+    /// Messages dits à l'entrée dans le monde (option répétable, envoyés dans l'ordre : commandes MJ comprises)
+    says: Vec<String>,
+    /// Objet utilisé ensuite (entrée, numéro d'apparition) et texte de l'option de dialogue à choisir
+    gossip_go: Option<(u32, u32, String)>,
+    /// Messages dits après le dialogue (option répétable)
+    after_says: Vec<String>,
     whisper: Option<(String, String)>,
     expect_reply_from: Option<String>,
     /// Adresse du monde à utiliser à la place de celle annoncée par le royaume (tests du tunnel multijoueur sur une
@@ -156,6 +170,7 @@ fn parse_args() -> Args {
         (None, Some(var)) => std::env::var(&var).unwrap_or_else(|_| fail(1, format!("variable {var} absente"))),
         _ => fail(1, "--password ou --password-env requis"),
     };
+    let all = |k: &str| a.iter().enumerate().filter(|(_, x)| *x == k).filter_map(|(i, _)| a.get(i + 1).cloned()).collect::<Vec<_>>();
     let whisper = a.iter().position(|x| x == "--whisper").and_then(|i| Some((a.get(i + 1)?.clone(), a.get(i + 2)?.clone())));
     Args {
         realm: get("--realm").unwrap_or_else(|| "127.0.0.1:3725".into()),
@@ -168,7 +183,11 @@ fn parse_args() -> Args {
         stay: get("--stay").and_then(|v| v.parse().ok()).unwrap_or(10),
         afk: a.iter().any(|x| x == "--afk"),
         logout_while_afk: a.iter().any(|x| x == "--logout-while-afk"),
-        say: get("--say"),
+        says: all("--say"),
+        gossip_go: a.iter().position(|x| x == "--gossip-go").and_then(|i| {
+            Some((a.get(i + 1)?.parse().ok()?, a.get(i + 2)?.parse().ok()?, a.get(i + 3)?.clone()))
+        }),
+        after_says: all("--after-say"),
         whisper,
         expect_reply_from: get("--expect-reply-from"),
         world_override: get("--world-override"),
@@ -316,6 +335,11 @@ fn realm_login(args: &Args) -> RealmLogin {
 struct World {
     s: TcpStream,
     enc: Option<Rc4>,
+    /// Entrée de l'objet recherché dans les mises à jour d'objets, et guid trouvé (attribué par la carte au
+    /// chargement : différent du numéro d'apparition de la base dans AzerothCore)
+    want_go_entry: Option<u32>,
+    /// Plusieurs apparitions de la même entrée peuvent être en vue (deux autels à Comté-du-Nord dans la base Sylvania)
+    found_gos: Vec<u64>,
 }
 
 struct Packet {
@@ -440,6 +464,34 @@ fn handle_misc(w: &mut World, p: &Packet) {
     } else if p.opcode == SMSG_MOVE_UNSET_CAN_FLY {
         event("can_fly off");
     }
+    if let Some(entry) = w.want_go_entry {
+        let data = match p.opcode {
+            SMSG_UPDATE_OBJECT => Some(p.body.clone()),
+            SMSG_COMPRESSED_UPDATE_OBJECT if p.body.len() > 4 => {
+                let mut out = Vec::new();
+                std::io::Read::read_to_end(&mut flate2::read::ZlibDecoder::new(&p.body[4..]), &mut out).ok().map(|_| out)
+            }
+            _ => None,
+        };
+        for g in data.map(|d| find_gameobject_guids(&d, entry)).unwrap_or_default() {
+            if !w.found_gos.contains(&g) {
+                event(format!("gameobject_seen entry={entry} guid=0x{g:016X}"));
+                w.found_gos.push(g);
+            }
+        }
+    }
+    // Téléportation proche (.go xyz) : la position du personnage n'est mise à jour par le serveur qu'après cet accusé
+    // (WorldSession::HandleMoveTeleportAck : guid compacté, compteur, horodatage).
+    if p.opcode == MSG_MOVE_TELEPORT_ACK && !p.body.is_empty() {
+        let len = 1 + p.body[0].count_ones() as usize;
+        if p.body.len() >= len + 4 {
+            let mut b = p.body[..len + 4].to_vec();
+            let ticks = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u32).unwrap_or(0);
+            b.extend_from_slice(&ticks.to_le_bytes());
+            w.send(MSG_MOVE_TELEPORT_ACK as u32, &b);
+            event("teleport_ack");
+        }
+    }
     if p.opcode == SMSG_TIME_SYNC_REQ && p.body.len() >= 4 {
         let mut b = p.body[0..4].to_vec();
         let ticks = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u32).unwrap_or(0);
@@ -473,6 +525,77 @@ fn parse_char_enum(b: &[u8]) -> Vec<(u64, String)> {
         out.push((guid, name));
     }
     out
+}
+
+/// Dialogue (SMSG_GOSSIP_MESSAGE 3.3.5a) : guid, menu et options (numéro, texte).
+fn parse_gossip(b: &[u8]) -> Option<(u64, u32, Vec<(u32, String)>)> {
+    let rd32 = |p: usize| -> Option<u32> { Some(u32::from_le_bytes(b.get(p..p + 4)?.try_into().ok()?)) };
+    let guid = u64::from_le_bytes(b.get(0..8)?.try_into().ok()?);
+    let menu = rd32(8)?;
+    let count = rd32(16)?;
+    let mut p = 20;
+    let mut options = Vec::new();
+    for _ in 0..count {
+        let index = rd32(p)?;
+        p += 4 + 1 + 1 + 4; // numéro, icône, code demandé, prix de la boîte
+        let text = cstring(b, &mut p);
+        cstring(b, &mut p); // texte de confirmation
+        options.push((index, text));
+    }
+    Some((guid, menu, options))
+}
+
+/// Premier guid compacté d'objet de l'entrée donnée dans une mise à jour d'objets : octets 3 à 7 du guid = entrée sur
+/// 24 bits puis HighGuid::GameObject (0xF110) ; les octets bas (numéro) nuls sont omis par le compactage.
+fn find_gameobject_guids(d: &[u8], entry: u32) -> Vec<u64> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while let Some((g, next)) = find_gameobject_guid_from(d, entry, i) {
+        if !out.contains(&g) {
+            out.push(g);
+        }
+        i = next;
+    }
+    out
+}
+
+fn find_gameobject_guid_from(d: &[u8], entry: u32, from: usize) -> Option<(u64, usize)> {
+    let tail = [entry as u8, (entry >> 8) as u8, (entry >> 16) as u8, 0x10, 0xF1];
+    for i in from.max(1)..d.len().saturating_sub(4) {
+        if d[i..i + 5] != tail {
+            continue;
+        }
+        for k in 0..=3usize {
+            let Some(m) = i.checked_sub(k + 1) else { break };
+            let mask = d[m];
+            if mask & 0xF8 != 0xF8 || (mask & 0x07).count_ones() as usize != k {
+                continue;
+            }
+            let mut low = [0u8; 3];
+            let mut j = m + 1;
+            for (bit, b) in low.iter_mut().enumerate() {
+                if mask & (1 << bit) != 0 {
+                    *b = d[j];
+                    j += 1;
+                }
+            }
+            let mut raw = [0u8; 8];
+            raw[..3].copy_from_slice(&low);
+            raw[3..].copy_from_slice(&tail);
+            return Some((u64::from_le_bytes(raw), i + 5));
+        }
+    }
+    None
+}
+
+/// Laisse passer les messages du serveur pendant `d` (accusés de téléportation, discussion journalisée).
+fn pump(w: &mut World, rx: &mpsc::Receiver<Option<Packet>>, d: Duration) {
+    let deadline = Instant::now() + d;
+    while Instant::now() < deadline {
+        if let Some(p) = recv(rx, deadline - Instant::now()) {
+            handle_misc(w, &p);
+        }
+    }
 }
 
 /// Message du serveur (ChatHandler::BuildChatPacket) : (type, guid de l'émetteur, texte).
@@ -526,7 +649,7 @@ fn main() {
     let _ = s.set_nodelay(true);
     let (tx, rx) = mpsc::channel();
     spawn_reader(s.try_clone().unwrap(), login.key, tx);
-    let mut w = World { s, enc: None };
+    let mut w = World { s, enc: None, want_go_entry: None, found_gos: Vec::new() };
 
     let ch = wait_for(&mut w, &rx, &[SMSG_AUTH_CHALLENGE], Duration::from_secs(15), "le défi du monde", 3);
     let server_seed = ch.body.get(4..8).unwrap_or_else(|| fail(3, "défi du monde invalide")).to_vec();
@@ -595,8 +718,49 @@ fn main() {
         chat(&mut w, CHAT_MSG_AFK, args.lang, None, "");
         event("afk_set");
     }
-    if let Some(t) = &args.say {
+    w.want_go_entry = args.gossip_go.as_ref().map(|g| g.0);
+    for t in &args.says {
         chat(&mut w, CHAT_MSG_SAY, args.lang, None, t);
+        pump(&mut w, &rx, Duration::from_millis(1500));
+    }
+    if let Some((entry, _spawn, wanted)) = &args.gossip_go {
+        pump(&mut w, &rx, Duration::from_secs(3));
+        if w.found_gos.is_empty() {
+            fail(8, format!("aucun objet d'entrée {entry} reçu du serveur à proximité"));
+        }
+        // Le serveur ignore en silence un objet hors de portée : chaque apparition reçue est essayée.
+        let mut gossip = None;
+        for go in w.found_gos.clone() {
+            w.send(CMSG_GAMEOBJ_USE, &go.to_le_bytes());
+            event(format!("gameobject_use guid=0x{go:016X}"));
+            let deadline = Instant::now() + Duration::from_secs(4);
+            while gossip.is_none() && Instant::now() < deadline {
+                if let Some(p) = recv(&rx, Duration::from_millis(300)) {
+                    if p.opcode == SMSG_GOSSIP_MESSAGE { gossip = Some(p) } else { handle_misc(&mut w, &p) }
+                }
+            }
+            if gossip.is_some() {
+                break;
+            }
+        }
+        let g = gossip.unwrap_or_else(|| fail(8, "aucun dialogue : aucun objet à portée"));
+        let (gguid, menu, options) = parse_gossip(&g.body).unwrap_or_else(|| fail(8, "dialogue illisible"));
+        for (i, t) in &options {
+            event(format!("gossip_option index={i} text={t:?}"));
+        }
+        let Some((index, text)) = options.iter().find(|(_, t)| t.contains(wanted.as_str())) else {
+            fail(8, format!("aucune option du dialogue ne contient {wanted:?}"))
+        };
+        let mut b = gguid.to_le_bytes().to_vec();
+        b.extend_from_slice(&menu.to_le_bytes());
+        b.extend_from_slice(&index.to_le_bytes());
+        w.send(CMSG_GOSSIP_SELECT_OPTION, &b);
+        event(format!("gossip_selected index={index} text={text:?}"));
+        pump(&mut w, &rx, Duration::from_secs(2));
+    }
+    for t in &args.after_says {
+        chat(&mut w, CHAT_MSG_SAY, args.lang, None, t);
+        pump(&mut w, &rx, Duration::from_millis(1500));
     }
     if let Some((target, text)) = &args.whisper {
         chat(&mut w, CHAT_MSG_WHISPER, args.lang, Some(target), text);
@@ -666,6 +830,21 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn guid_objet_retrouve() {
+        // guid compacté : masque 0xFD (octet 1 nul omis), numéro 0x000005 + 0x07 << 16, entrée 254605, 0xF110
+        let g = (HIGHGUID_GAMEOBJECT << 48) | (254605u64 << 24) | 0x070005;
+        let raw = g.to_le_bytes();
+        let mut d = vec![0x03, 0x01, 0xAA];
+        d.push(0xFD);
+        d.extend(raw.iter().enumerate().filter(|(i, b)| !(*i == 1 && **b == 0)).map(|(_, b)| *b));
+        d.extend([0x05, 0x00]);
+        d.extend([0xFF, 0x09, 0x08, 0x07, 0x8D, 0xE2, 0x03, 0x10, 0xF1]);
+        let g2 = (HIGHGUID_GAMEOBJECT << 48) | (254605u64 << 24) | 0x070809;
+        assert_eq!(find_gameobject_guids(&d, 254605), vec![g, g2]);
+        assert!(find_gameobject_guids(&d, 254606).is_empty());
+    }
 
     #[test]
     fn rc4_vecteur_connu() {

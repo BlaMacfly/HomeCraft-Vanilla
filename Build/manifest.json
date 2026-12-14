@@ -18,6 +18,28 @@
                 "resources/app.asar": "77da087c02aa668ea0180b647e461342a0d008a40697fd5db0912ec3f5afb987"
             },
             "size_unpacked_mb": 384
+        },
+        {
+            "id": "sylvania-challenges",
+            "description": "Défis Sylvania (dépôt de BlaMacfly) : mod-challenge-modes version Sylvania (huit défis historiques, Martyr, appel à Survival) et mod-survival 0.2 (nourriture, hydratation, froid), avec l'addon client SylvaniaSurvival 0.2.0. Remplace dans les sources du cœur le mod-challenge-modes embarqué dans le fork (état de production du 2026-10-15). Installation : Build/Update-SylvaniaChallenges.ps1 puis recompilation ; SQL appliqués par le launcher (Server/Database/migrations) ; addon copié par le launcher dans Interface/AddOns du client.",
+            "source": "https://github.com/BlaMacfly/Sylvania-Challenges",
+            "license": "MIT (mod-challenge-modes, AzerothCore) ; voir LICENSE, LICENSE-AGPL3 et NOTICE.md du dépôt",
+            "tag": "v1.0.0-beta.2",
+            "commit": "545def6cb2b824f9340cc18ba46616124cfb56c3",
+            "released": "2026-11-08",
+            "install_to": "Build/src/sylvaniacore-wotlk-1.0/modules (mod-challenge-modes, mod-survival)",
+            "files": {
+                "modules/mod-challenge-modes/src/ChallengeModes.cpp": "fb008b5bd0dd86c49921f41bc2780ab35f8c9015d6bee8addfcc399263453863",
+                "modules/mod-challenge-modes/src/ChallengeModes.h": "5081ca1df2b8a24867f1146ca24cedc08f019ded0fdd2ac0a7565edfde0189af",
+                "modules/mod-survival/src/Survival.cpp": "44fd3859f78a7d18422c95be1c71fd21d8ec2f6d24863eb934cc0f3aa8de8522",
+                "modules/mod-survival/src/Survival.h": "5519e61fb7dd1e028cde3576e18eb192d36e2bf2962c19f3776ae1bac3052870",
+                "modules/mod-survival/sql/world/2026_11_07_00_survival_hunger.sql": "6e490fda6e0df2be388cafd0d8925f69974d290da4e31d0d76f088db54c659fd",
+                "modules/mod-challenge-modes/data/sql/db-characters/base/sylvania_challenge_tables.sql": "e26384d5fe26e4614ca3a992277b2aa491c42fba44fd3b33eb7733c7ae81e09c",
+                "modules/mod-challenge-modes/data/sql/db-auth/base/sylvania_account_vp.sql": "00b957ef7510dfc56a636975b3ad7d2fced44ef8258b916db8d20019f4f9e40a",
+                "modules/mod-challenge-modes/data/sql/db-world/base/challenge_mode_gobject.sql": "0c042e31b05762a40689f9d4543fa0a540795549ccda261b1631390b9ce18a8f",
+                "modules/mod-survival/addon/SylvaniaSurvival/SylvaniaSurvival.lua": "8ab6aea5d2dac00b85b88fc9b33c84b971b1369c03918e3ab554b4a9980b47d1",
+                "modules/mod-survival/addon/SylvaniaSurvival/SylvaniaSurvival.toc": "18227db84e26aa7c73ca4db7966de6daf3cd9bef885b2c602bdbfb7c6dd8ed81"
+            }
         }
     ]
 }

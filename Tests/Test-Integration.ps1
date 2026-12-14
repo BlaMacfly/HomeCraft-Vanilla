@@ -91,6 +91,8 @@ function Run-Launcher { param([string[]]$LauncherArgs, [string]$Until, [int]$Tim
         $text = (@(Get-Content $log -Encoding UTF8 -ErrorAction SilentlyContinue | Select-Object -Skip $mark) -join "`n")
         if ($text -match $Until -or $text -match '\bERREUR\b') { break }
     }
+    # Durée jusqu'au monde prêt, sans la pause demandée ensuite (comparée entre démarrages).
+    $script:lastReady = $sw.Elapsed.TotalSeconds
     if ($ExtraSec -gt 0 -and $text -notmatch '\bERREUR\b') { Start-Sleep $ExtraSec }
     $script:lastProcess = $p
     $script:lastElapsed = $sw.Elapsed.TotalSeconds
@@ -120,7 +122,7 @@ trap {
 $pass = -join ((48..57) + (65..90) + (97..122) | Get-Random -Count 14 | ForEach-Object { [char]$_ })
 Step "1. premier démarrage sur base neuve (import, bots) et création du compte AUDITA (niveau 3)"
 $t = Run-Launcher -LauncherArgs @('--start', '--do', 'acccreate', 'AUDITA', $pass, '3') -Until 'monde opérationnel' -TimeoutSec 4200 -ExtraSec 180
-$first = [math]::Round($script:lastElapsed)
+$first = [math]::Round($script:lastReady)
 $results["1. monde opérationnel au premier démarrage ($first s)"] = $t -match 'monde opérationnel'
 $results['1. base créée et dumps importés'] = ($t -match '(?i)import') -and ((& $q "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='acore_world'") -gt 100)
 $results['1. build 12340 dans build_info'] = (& $q "SELECT COUNT(*) FROM acore_auth.build_info WHERE build=12340") -eq 1
@@ -150,6 +152,29 @@ if (Test-Path $wc) {
     $ft = Get-Content $fo -Raw -ErrorAction SilentlyContinue
     $results['1. .gm fly on en jeu : vol autorisé (SMSG_MOVE_SET_CAN_FLY)'] = $ft -match 'can_fly on'
 } else { Step "   client de test absent ($wc) : .gm fly non vérifié" }
+
+# Défis Sylvania (Sylvania-Challenges) : module Survival chargé, correctifs SQL appliqués, activation à l'autel.
+$wlog = Join-Path $Root 'Logs\server\Server.log'
+$results['1. Survival chargé (enabled=true, hunger aura ready=true)'] = ($t + "`n" + (Get-Content $wlog -Raw -ErrorAction SilentlyContinue)) -match 'Sylvania Survival v0\.2 loaded: enabled=true, hunger aura ready=true'
+$mig = & $q "SELECT (SELECT COUNT(*) FROM acore_auth.homecraft_migrations) + (SELECT COUNT(*) FROM acore_characters.homecraft_migrations) + (SELECT COUNT(*) FROM acore_world.homecraft_migrations)"
+$results["1. correctifs SQL des défis appliqués ($mig sur 4)"] = $mig -eq 4
+$results['1. aura de faim 900101, colonne account.vp, tables des défis'] = ((& $q "SELECT COUNT(*) FROM acore_world.spell_dbc WHERE ID=900101") -eq 1) -and ((& $q "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='acore_auth' AND table_name='account' AND column_name='vp'") -eq 1) -and ((& $q "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='acore_characters' AND table_name IN ('character_challenges','character_martyr_mode')") -eq 2)
+$results['1. EnablePlayerSettings = 1 et Survival activé dans les .conf générés'] = ((Get-Content (Join-Path $Root 'Server\acore\configs\worldserver.conf')) -match '^EnablePlayerSettings\s*=\s*1') -and ((Get-Content (Join-Path $Root 'Server\acore\configs\modules\mod_survival.conf')) -match '^Survival\.Enabled\s*=\s*1')
+if (Test-Path $wc) {
+    # Personnage humain niveau 1, téléporté (.go xyz, compte MJ) devant l'autel de Comté-du-Nord (apparition 5530536),
+    # qui choisit l'option Survival du dialogue puis demande son état (.survival).
+    $env:HC_TEST_PASS = $pass
+    $so = Join-Path $Root 'Logs\survival.log'
+    $c = Start-Process -FilePath $wc -ArgumentList @('--account', 'AUDITA', '--password-env', 'HC_TEST_PASS', '--char', 'Auditsurvie', '--race', '1', '--class', '1', '--stay', '5', '--say', '".go xyz -8918 -176 80.9 0"', '--gossip-go', '254605', '5530536', 'Survival', '--after-say', '.survival') -NoNewWindow -PassThru -RedirectStandardOutput $so -RedirectStandardError (Join-Path $Root 'Logs\survival.err')
+    $null = $c.Handle
+    $c.WaitForExit(180000) | Out-Null
+    Remove-Item Env:HC_TEST_PASS
+    $st = Get-Content $so -Raw -Encoding UTF8 -ErrorAction SilentlyContinue
+    $results['1. autel des défis : option Survival proposée et choisie'] = $st -match 'gossip_selected index=\d+ text="[^"]*Survival'
+    $results['1. Survival activé (message du serveur et .survival : 100 %)'] = ($st -match 'Survival (activé|enabled)') -and ($st -match '(Nourriture : 100 %|Food: 100%)')
+    $sg = & $q "SELECT COALESCE(MAX(guid),0) FROM acore_characters.characters WHERE name='Auditsurvie'"
+    $results['1. Survival enregistré pour le personnage (character_settings)'] = (& $q "SELECT COUNT(*) FROM acore_characters.character_settings WHERE guid=$sg AND source='mod-survival'") -eq 1
+} else { Step "   client de test absent ($wc) : activation de Survival non vérifiée" }
 $results['1. arrêt propre à la fermeture'] = Close-Launcher
 $results['1. aucun processus serveur restant'] = (Remaining-Processes) -eq 0
 $results['1. mot de passe absent des journaux'] = -not (Get-ChildItem (Join-Path $Root 'Logs') -Recurse -File | Select-String -Pattern $pass -SimpleMatch -CaseSensitive | Select-Object -First 1)
@@ -183,7 +208,7 @@ Stop-Db
 # ---- 3. Vie des bots
 Step "3. bots aléatoires pendant $BotMinutes minutes"
 $t = Run-Launcher -LauncherArgs @('--start') -Until 'monde opérationnel' -TimeoutSec 1800 -ExtraSec ($BotMinutes * 60)
-$second = [math]::Round($script:lastElapsed)
+$second = [math]::Round($script:lastReady)
 $results["3. démarrage suivant plus court que le premier ($second s)"] = ($t -match 'monde opérationnel') -and ($second -lt $first)
 $ws = Get-Process worldserver -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($Root, [StringComparison]::OrdinalIgnoreCase) } | Select-Object -First 1
 $cpu1 = if ($ws) { $ws.TotalProcessorTime.TotalSeconds } else { 0 }
@@ -229,6 +254,22 @@ $results['4. bots recréés au redémarrage'] = (& $q "SELECT COUNT(*) $botChars
 $results['4. personnages des joueurs intacts'] = (& $q "SELECT COUNT(*) FROM acore_characters.characters c JOIN acore_auth.account a ON a.id=c.account WHERE a.username NOT LIKE 'RNDBOT%'") -eq $players
 Stop-Db
 $results['4. aucun processus serveur restant'] = (Remaining-Processes) -eq 0
+
+# ---- 5. Lancement du jeu par un profil : addon Sylvania Survival copié dans le client, correctifs SQL non rejoués
+Step "5. lancement du vrai client par un profil (addon Survival, correctifs SQL déjà appliqués)"
+$toc = Join-Path $Root 'Client\Interface\AddOns\SylvaniaSurvival\SylvaniaSurvival.toc'
+Remove-Item (Join-Path $Root 'Client\Interface\AddOns\SylvaniaSurvival') -Recurse -Force -ErrorAction SilentlyContinue
+$prof = [ordered]@{ default_id = 'paddon'; list = @([ordered]@{ id = 'paddon'; name = 'TestAddon'; account = 'TESTADDON'; password = ''; character = ''; enter_world = $false; extra_args = '' }) }
+[IO.File]::WriteAllText((Join-Path $Root 'UserData\profiles.json'), ($prof | ConvertTo-Json -Depth 5), (New-Object Text.UTF8Encoding $false))
+$t = Run-Launcher -LauncherArgs @('--start', '--do', 'playprofile', 'TestAddon') -Until 'jeu lancé' -TimeoutSec 1800 -ExtraSec 10
+$results['5. jeu lancé par le profil'] = $t -match 'jeu lancé'
+$results['5. addon SylvaniaSurvival copié dans Interface\AddOns du client'] = ($t -match 'addons installés ou mis à jour dans le client : SylvaniaSurvival') -and (Test-Path $toc) -and ((Get-FileHash $toc).Hash -eq (Get-FileHash (Join-Path $Root 'Server\AddOns\SylvaniaSurvival\SylvaniaSurvival.toc')).Hash)
+Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith((Join-Path $Root 'Client'), [StringComparison]::OrdinalIgnoreCase) } | Stop-Process -Force -ErrorAction SilentlyContinue
+$results['5. arrêt propre'] = Close-Launcher
+$results['5. aucun processus serveur restant'] = (Remaining-Processes) -eq 0
+Remove-Item (Join-Path $Root 'UserData\profiles.json') -ErrorAction SilentlyContinue
+$applied = @(Get-Content $log -Encoding UTF8 | Where-Object { $_ -match 'correctifs SQL appliqués' }).Count
+$results["correctifs SQL appliqués une seule fois sur 6 démarrages ($applied)"] = $applied -eq 1
 
 # ---- Bilan
 $all = Get-Content $log -Encoding UTF8

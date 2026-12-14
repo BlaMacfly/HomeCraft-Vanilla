@@ -114,6 +114,11 @@ pub fn generate_configs(layout: &Layout, db: &MySql, settings: &Settings) -> Res
     // Obligatoire : Warden rejette le client 3.4.3 et HermesProxy ne relaie pas ses paquets.
     set_conf_value(&mut w, "Warden.Enabled", "0")?;
     set_conf_value(&mut w, "FlashAtStart", "0")?;
+    // Défis Sylvania (mod-challenge-modes, mod-survival) : défis choisis, récompenses et jauges Survival enregistrés
+    // dans character_settings, que le cœur ne charge ni n'enregistre sans cette option (0 dans le modèle : les défis
+    // étaient perdus à la reconnexion). Canal d'addons nécessaire aux jauges de l'addon Sylvania Survival.
+    set_conf_value(&mut w, "EnablePlayerSettings", "1")?;
+    set_conf_value(&mut w, "AddonChannel", "1")?;
     let mut extra = vec![
         ("PlayerbotsDatabaseInfo".to_string(), db_info(creds, DB_PLAYERBOTS)),
         ("Playerbots.Updates.EnableDatabases".to_string(), if updates_mask & 8 != 0 { "1".to_string() } else { "0".to_string() }),
@@ -155,7 +160,15 @@ pub fn generate_configs(layout: &Layout, db: &MySql, settings: &Settings) -> Res
             Some(mut existing) => {
                 if apply_module_overrides(&name, &mut existing, creds, settings).is_ok() { existing } else { from_dist }
             }
-            None => from_dist,
+            None => {
+                let mut lines = from_dist;
+                // Première génération : Survival proposé à l'autel des défis (désactivé dans le modèle du dépôt ; chaque
+                // joueur reste libre de le choisir ou non). Ensuite, l'état vient du .conf (onglet Modules).
+                if name == "mod_survival.conf" {
+                    set_conf_value(&mut lines, "Survival.Enabled", "1")?;
+                }
+                lines
+            }
         };
         apply_module_overrides(&name, &mut lines, creds, settings)?;
         if name == "playerbots.conf" {
@@ -204,6 +217,10 @@ fn low_computer_playerbots(lines: &mut Vec<String>, low: bool) -> Result<(), Str
 /// Surcharges du launcher sur un `.conf` de module (clés gérées : base, bots, AHBot).
 fn apply_module_overrides(name: &str, lines: &mut [String], creds: &crate::credentials::DbCredentials, settings: &Settings) -> Result<(), String> {
     {
+        if name == "mod_survival.conf" {
+            // Le module ne s'active que sur le royaume indiqué : celui de worldserver.conf (RealmID = 1).
+            set_conf_value(lines, "Survival.RealmID", "1")?;
+        }
         if name == "playerbots.conf" {
             set_conf_value(lines, "PlayerbotsDatabaseInfo", &db_info(creds, DB_PLAYERBOTS))?;
             let bots = if settings.low_computer { 0 } else { settings.random_bots.min(crate::settings::MAX_RANDOM_BOTS) };

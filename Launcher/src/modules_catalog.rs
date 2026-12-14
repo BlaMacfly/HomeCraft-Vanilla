@@ -32,7 +32,7 @@ pub const MODULES: &[ModuleDef] = &[
     ModuleDef { id: "mod-arac", label: "Toutes races, toutes classes (ARAC)", description: "Lève les restrictions race/classe à la création de personnage (DBC côté client nécessaire).", conf: None, enable: None },
     m("mod-autobalance", "AutoBalance", "Adapte les points de vie et dégâts des créatures d'instance à la taille du groupe : indispensable en solo avec des compagnons.", "AutoBalance.conf", "AutoBalance.Enable.Global"),
     m("mod-cfbg", "Champs de bataille interfactions (CFBG)", "Alliance et Horde mélangées dans les champs de bataille pour remplir les files.", "CFBG.conf", "CFBG.Enable"),
-    m("mod-challenge-modes", "Modes défi", "Hardcore, semi-hardcore, objets fabriqués uniquement, niveau d'objets limité… choisis par personnage auprès d'un PNJ.", "challenge_modes.conf", "ChallengeModes.Enable"),
+    m("mod-challenge-modes", "Défis Sylvania", "Dix défis choisis par personnage de niveau 1 à l'autel des défis (zones de départ) : Hardcore, semi-hardcore, objets fabriqués uniquement, qualité d'objet limitée, XP lente ou très lente, XP de quêtes seulement, Iron Man, Martyr et Survival (module Survival ci-dessous).", "challenge_modes.conf", "ChallengeModes.Enable"),
     m("mod-character-services", "Services de personnage", "Changement de nom, d'apparence, de race et de faction via un PNJ.", "character_services.conf", "CharacterServices.Enable"),
     m("mod-combat-lock-rescue", "Secours de combat bloqué", "Sort du mode combat un personnage resté bloqué « en combat ».", "combat_lock_rescue.conf", "CombatLockRescue.Enable"),
     m("mod-dk-acherus-rescue", "Secours d'Acherus (chevalier de la mort)", "Dépanne un chevalier de la mort bloqué dans la zone de départ.", "dk_acherus_rescue.conf", "DKAcherusRescue.Enable"),
@@ -47,6 +47,7 @@ pub const MODULES: &[ModuleDef] = &[
     m("mod-skip-dk-starting-area", "Sauter la zone de départ des chevaliers de la mort", "Le chevalier de la mort commence directement hors d'Acherus, quêtes de départ validées.", "skip_dk_module.conf", "Skip.Deathknight.Starter.Enable"),
     m("mod-solo-lfg", "Recherche de donjon en solo", "Permet de lancer l'outil Recherche de donjon sans groupe complet.", "SoloLfg.conf", "SoloLFG.Enable"),
     m("mod-solocraft", "Solocraft", "Renforce les joueurs en instance selon la taille du groupe (alternative ou complément d'AutoBalance).", "Solocraft.conf", "Solocraft.Enable"),
+    m("mod-survival", "Survival (défi Sylvania)", "Défi de survie choisi à l'autel des défis : nourriture, hydratation et froid à gérer (abris, feux de cuisine), jauges de l'addon Sylvania Survival copié dans le client. Version de test du dépôt Sylvania-Challenges.", "mod_survival.conf", "Survival.Enabled"),
     m("mod-sylvania-events", "Événements Sylvania", "Événements saisonniers du royaume Sylvania (désactivés par défaut en solo).", "sylvania_events.conf", "SylvaniaEvents.Enable"),
     m("mod-transmog", "Transmogrification", "Change l'apparence de l'équipement auprès d'un PNJ.", "transmog.conf", "Transmogrification.Enable"),
 ];
@@ -60,7 +61,7 @@ const EN: &[(&str, &str, &str)] = &[
     ("mod-arac", "All races, all classes (ARAC)", "Lifts the race/class restrictions at character creation (client-side DBC needed)."),
     ("mod-autobalance", "AutoBalance", "Scales instance creature health and damage to the group size: essential solo with companions."),
     ("mod-cfbg", "Cross-faction battlegrounds (CFBG)", "Alliance and Horde mixed in battlegrounds to fill the queues."),
-    ("mod-challenge-modes", "Challenge modes", "Hardcore, semi-hardcore, crafted items only, limited item level… chosen per character at an NPC."),
+    ("mod-challenge-modes", "Sylvania challenges", "Ten challenges chosen per level 1 character at the challenge shrine (starting zones): Hardcore, semi-hardcore, self-crafted items only, limited item quality, slow or very slow XP, quest XP only, Iron Man, Martyr and Survival (Survival module below)."),
     ("mod-character-services", "Character services", "Name, appearance, race and faction change through an NPC."),
     ("mod-combat-lock-rescue", "Stuck combat rescue", "Takes a character stuck “in combat” out of combat."),
     ("mod-dk-acherus-rescue", "Acherus rescue (death knight)", "Helps a death knight stuck in the starting zone."),
@@ -75,6 +76,7 @@ const EN: &[(&str, &str, &str)] = &[
     ("mod-skip-dk-starting-area", "Skip the death knight starting area", "The death knight starts directly outside Acherus, starting quests completed."),
     ("mod-solo-lfg", "Solo Dungeon Finder", "Lets you start the Dungeon Finder without a full group."),
     ("mod-solocraft", "Solocraft", "Strengthens players in instances according to the group size (alternative or complement to AutoBalance)."),
+    ("mod-survival", "Survival (Sylvania challenge)", "Survival challenge chosen at the challenge shrine: food, hydration and cold to manage (shelters, cooking fires), gauges of the Sylvania Survival addon copied into the client. Test version of the Sylvania-Challenges repository."),
     ("mod-sylvania-events", "Sylvania events", "Seasonal events of the Sylvania realm (disabled by default solo)."),
     ("mod-transmog", "Transmogrification", "Changes the look of your gear at an NPC."),
 ];

@@ -62,6 +62,10 @@ impl Layout {
     pub fn sql_dumps(&self) -> PathBuf { self.root.join("Server").join("Database").join("sql") }
     /// Compléments SQL appliqués après l'import d'une base : `custom/<base>/*.sql` (ordre alphabétique).
     pub fn sql_custom(&self) -> PathBuf { self.root.join("Server").join("Database").join("custom") }
+    /// Correctifs SQL appliqués une fois par base, même sur une installation existante : `migrations/<base>/*.sql`.
+    pub fn sql_migrations(&self) -> PathBuf { self.root.join("Server").join("Database").join("migrations") }
+    /// Addons livrés avec le package, copiés dans `Interface/AddOns` du client au lancement du jeu.
+    pub fn bundled_addons(&self) -> PathBuf { self.root.join("Server").join("AddOns") }
     pub fn heidisql_exe(&self) -> PathBuf { self.root.join("Tools").join("HeidiSQL").join("heidisql.exe") }
     /// Keira3 (éditeur de la base monde AzerothCore), exécutable portable compilé depuis la balise v3.10.5
     pub fn keira_exe(&self) -> PathBuf { self.root.join("Tools").join("Keira3").join("Keira3.exe") }

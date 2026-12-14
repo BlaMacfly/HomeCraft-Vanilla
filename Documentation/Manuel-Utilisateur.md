@@ -23,7 +23,7 @@ une seule fenêtre : le **launcher**.
 
 1. Ce que c'est, ce que ce n'est pas · 2. Comment ça marche · 3. Prérequis · 4. Installation · 5. Premier démarrage ·
 6. La fenêtre du launcher · 7. Accueil · 8. Profils de lancement · 9. Comptes · 10. Jouer avec les bots ·
-11. Plusieurs personnages à la fois et absence (AFK) ⚙ · 12. PlayerBots · 12 bis. Low Computer (PC modeste) · 13. IA des bots ⚙ · 14. Monde · 15. Modules ·
+11. Plusieurs personnages à la fois et absence (AFK) ⚙ · 12. PlayerBots · 12 bis. Low Computer (PC modeste) · 13. IA des bots ⚙ · 14. Monde · 15. Modules · 15 bis. Défis Sylvania et Survival ·
 16. Patchs et AddOns · 17. Paramètres et langue · 18. HomeCraft Multijoueur · 19. Sauvegardes · 20. Base de données ·
 21. Journaux et console · 22. Vérifier et réparer · 23. Mettre à jour, déplacer, désinstaller · 24. Sécurité et vie privée ·
 25. Dépannage · 26. Où sont mes fichiers ? · 27. Ports utilisés · 28. Options de la ligne de commande ·
@@ -241,13 +241,47 @@ de jeu, technique), chacun avec sa valeur par défaut et la mention « modifié 
 
 ## 15. Modules
 
-Les 24 modules du cœur Sylvania (transmog, autobalance, solocraft, mythic+, AHBot…) s'activent ou se désactivent un par un ;
-« Ouvrir » affiche leur fichier de configuration, « Modèle » le rétablit.
+Les 25 modules du cœur Sylvania (transmog, autobalance, solocraft, mythic+, AHBot, défis Sylvania…) s'activent ou se
+désactivent un par un ; « Ouvrir » affiche leur fichier de configuration, « Modèle » le rétablit.
+
+## 15 bis. Défis Sylvania et Survival
+
+Les défis du royaume Sylvania (dépôt `BlaMacfly/Sylvania-Challenges`, version 1.0.0-beta.2) se choisissent **par
+personnage, au niveau 1**, à l'**autel des défis** (« Shrine of Challenge ») placé dans chaque zone de départ. Chaque
+choix est **définitif**. Dix défis :
+
+| Défi | Effet |
+|---|---|
+| Hardcore | Une seule vie : la mort est définitive. |
+| Semi-Hardcore | À la mort, perte de l'équipement porté et de l'argent transporté. |
+| Auto-artisanat | Équipement fabriqué par le personnage uniquement. |
+| Qualité d'objet limitée | Équipement gris ou blanc uniquement. |
+| XP lente / très lente | Expérience × 0,5 / × 0,25. |
+| XP de quêtes uniquement | Expérience obtenue seulement par les quêtes. |
+| Iron Man | Mort définitive, équipement gris/blanc, restrictions de talents, enchantements, métiers, consommables et groupes. |
+| Martyr | Chaque mort retire 10 % de l'expérience du niveau suivant (perte de niveau possible, jamais sous 1). |
+| **Survival** | Nourriture, hydratation et froid à gérer jusqu'au niveau 80 (pas pour les chevaliers de la mort). |
+
+**Survival** : mangez et buvez **assis** ; nourriture vide = −50 % aux cinq caractéristiques ; hydratation vide = vie
+plafonnée progressivement jusqu'à 1 % (jamais mortel en soi) ; le froid monte dehors dans les zones froides (Dun Morogh,
+Désolation des dragons, pics Foudroyés, Couronne de glace, Berceau-de-l'Hiver) et se soigne à l'abri ou près d'un feu de
+cuisine ; la chaleur (Terres ingrates, Steppes ardentes, Gorge des Vents brûlants, Tanaris, péninsule des Flammes
+infernales) double la soif. `.survival` affiche les réserves. L'addon **Sylvania Survival** (jauges, malus expliqués au
+survol) est copié par le launcher dans `Interface\AddOns` du client à chaque lancement ; cochez-le dans la liste des
+addons au premier lancement. `/survivalui test` ouvre un aperçu de 60 secondes sans toucher au personnage ; `lock`,
+`unlock`, `scale 80–160` règlent l'affichage.
+
+Survival est une **version de test** du dépôt Sylvania : il est activé dans l'onglet Modules à la première génération
+des configurations (le joueur reste libre de ne pas le choisir à l'autel) ; le décocher retire l'option de l'autel.
+Les données des défis sont enregistrées dans `character_settings` (option serveur `EnablePlayerSettings`, forcée à 1
+par le launcher). Les tables et l'aura propres aux défis sont ajoutées une seule fois à vos bases, même anciennes
+(`Server\Database\migrations`, suivi dans la table `homecraft_migrations` de chaque base).
 
 ## 16. Patchs et AddOns
 
 Patchs MPQ du client 3.3.5a (activer, désactiver, ajouter, supprimer ; sans effet sur le serveur) et AddOns depuis une
-archive zip (Interface 30300 pour le 3.3.5a, 30403 pour le 3.4.3). Rien n'est fourni ni téléchargé.
+archive zip (Interface 30300 pour le 3.3.5a, 30403 pour le 3.4.3). Rien n'est téléchargé ; seul l'addon Sylvania
+Survival est fourni avec le launcher (§ 15 bis), recopié s'il manque ou a changé, sans toucher aux autres addons.
 
 ## 17. Paramètres et langue
 

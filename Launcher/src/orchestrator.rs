@@ -1026,6 +1026,19 @@ impl Orchestrator {
     }
 
     /// Base disponible pour une opération hors service (sauvegarde, réparation) : démarrée temporairement si besoin.
+    /// Correctifs SQL de `Server/Database/migrations` (défis Sylvania, Survival…) : appliqués une fois par base.
+    /// Un échec est journalisé sans bloquer le démarrage (le module concerné reste indisponible, le jeu fonctionne).
+    fn run_migrations(&mut self, db: &MySql) {
+        let tx = self.log_tx.clone();
+        match db.apply_migrations(&|step| {
+            let _ = tx.send(format!("correctif SQL : {step}"));
+        }) {
+            Ok(done) if !done.is_empty() => self.log(format!("correctifs SQL appliqués : {}", done.join(", "))),
+            Ok(_) => {}
+            Err(e) => self.log(format!("correctifs SQL : échec, {e}")),
+        }
+    }
+
     fn ensure_db(&mut self) -> Result<MySql, String> {
         if let Some(d) = self.db.as_ref() {
             if d.ping() {
@@ -1102,6 +1115,7 @@ impl Orchestrator {
                 notes.push(format!("bases réimportées : {}", missing.join(", ")));
             }
             self.shared.lock().unwrap().progress = 0.4;
+            self.run_migrations(&db);
             server::generate_configs(&self.layout, &db, &self.settings)?;
             server::ensure_realm(&db, self.settings.realm_name())?;
             db.post_import_cleanup(&|_| {})?;
@@ -1284,6 +1298,7 @@ impl Orchestrator {
             Ok(_) => {}
             Err(e) => return self.fail_ret("contrôle des bases", e),
         }
+        self.run_migrations(&db);
         if let Err(e) = server::generate_configs(&self.layout, &db, &self.settings).and_then(|_| server::ensure_realm(&db, self.settings.realm_name())) {
             return self.fail_ret("configuration serveur", e);
         }
@@ -1432,6 +1447,11 @@ impl Orchestrator {
         if let Err(e) = client::configure(&info, self.settings.windowed, self.settings.realm_name()) {
             self.fail("configuration du client", e);
             return;
+        }
+        match client::install_addons(&info, &self.layout.bundled_addons()) {
+            Ok(done) if !done.is_empty() => self.log(format!("addons installés ou mis à jour dans le client : {}", done.join(", "))),
+            Ok(_) => {}
+            Err(e) => self.log(format!("addons du package non copiés dans le client : {e}")),
         }
         let prefill = match &profile {
             Some(p) => {

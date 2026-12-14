@@ -84,6 +84,26 @@ $cc = Join-Path $out 'Server\Database\custom\acore_characters'
 New-Item -ItemType Directory -Force $cc | Out-Null
 foreach ($n in 'playerbots_names.sql', 'playerbots_guild_names.sql', 'playerbots_arena_team_names.sql') { Copy-Item (Join-Path $pbData $n) (Join-Path $cc "mod-playerbots-$n") }
 
+Step "Défis Sylvania (Sylvania-Challenges, Build/manifest.json) : modèles .conf.dist, correctifs SQL, addon Survival"
+# Correctifs appliqués une fois par base par le launcher, y compris sur une installation existante (fichiers idempotents ;
+# le nom du fichier sert de repère dans <base>.homecraft_migrations : ne jamais renommer un fichier livré).
+$cm = Join-Path $CoreSource 'modules\mod-challenge-modes'
+$sv = Join-Path $CoreSource 'modules\mod-survival'
+if (-not (Test-Path (Join-Path $sv 'src\Survival.cpp'))) { throw "mod-survival absent de $CoreSource : Build\Update-SylvaniaChallenges.ps1" }
+$migrations = @(
+    @('acore_auth', "$cm\data\sql\db-auth\base\sylvania_account_vp.sql", '2026_11_08_sylvania_challenges_account_vp.sql'),
+    @('acore_characters', "$cm\data\sql\db-characters\base\sylvania_challenge_tables.sql", '2026_11_08_sylvania_challenges_tables.sql'),
+    @('acore_world', "$cm\data\sql\db-world\base\challenge_mode_gobject.sql", '2026_11_08_sylvania_challenges_altar.sql'),
+    @('acore_world', "$sv\sql\world\2026_11_07_00_survival_hunger.sql", '2026_11_08_sylvania_survival_hunger_aura.sql')
+)
+foreach ($m in $migrations) {
+    $d = Join-Path $out "Server\Database\migrations\$($m[0])"
+    New-Item -ItemType Directory -Force $d | Out-Null
+    Copy-Item $m[1] (Join-Path $d $m[2])
+}
+foreach ($dist in @(Get-ChildItem "$cm\conf", "$sv\conf" -Filter '*.conf.dist')) { Copy-Item $dist.FullName (Join-Path $out "Server\acore\configs\modules\$($dist.Name)") -Force }
+CopyTree "$sv\addon\SylvaniaSurvival" (Join-Path $out 'Server\AddOns\SylvaniaSurvival')
+
 Step "MySQL 8.4 portable allégé (sans symboles de débogage, bibliothèques de liaison ni DLL de débogage)"
 CopyTree (Join-Path $install 'Server\Database\mysql') (Join-Path $out 'Server\Database\mysql') -Exclude @('*.pdb', '*.lib', 'bin\*-debug.dll', 'include\*', 'mysql-test\*', 'lib\plugin\debug\*', 'docs\*')
 
@@ -122,6 +142,7 @@ Copy-Item (Join-Path $root 'LICENCE.txt') (Join-Path $lic 'HomeCraft-Licence.txt
 foreach ($f in Get-ChildItem (Join-Path $install 'Server\Database\mysql') -File | Where-Object { $_.Name -match '^(LICENSE|README)' }) { Copy-Item $f.FullName (Join-Path $lic "MySQL-$($f.Name).txt") }
 foreach ($f in 'gpl.txt', 'license.txt') { $p = Join-Path $install "Tools\HeidiSQL\$f"; if (Test-Path $p) { Copy-Item $p (Join-Path $lic "HeidiSQL-$f") } }
 foreach ($f in 'LICENSE.Keira3.txt', 'LICENSE.electron.txt', 'LICENSES.chromium.html') { $p = Join-Path $install "Tools\Keira3\$f"; if (Test-Path $p) { Copy-Item $p (Join-Path $lic "Keira3-$f") } }
+foreach ($f in 'LICENSE', 'LICENSE-AGPL3', 'NOTICE.md', 'AUTHORS.md') { Copy-Item (Join-Path $CoreSource "..\sylvania-challenges\$f") (Join-Path $lic "Sylvania-Challenges-$f$(if ($f -notmatch '\.') { '.txt' })") }
 # Licences des crates Rust (cargo metadata)
 $env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"
 $metaFile = Join-Path $env:TEMP 'homecraft-wotlk-cargo-metadata.json'
@@ -131,6 +152,7 @@ Pop-Location
 $meta = Get-Content $metaFile -Raw | ConvertFrom-Json
 $crates = $meta.packages | Where-Object { $_.name -ne 'homecraft-wotlk-launcher' } | Sort-Object name | ForEach-Object { "| $($_.name) | $($_.version) | $($_.license) |" }
 $keira = (Get-Content (Join-Path $PSScriptRoot 'manifest.json') -Raw | ConvertFrom-Json).components | Where-Object id -eq 'keira3-windows'
+$challenges = (Get-Content (Join-Path $PSScriptRoot 'manifest.json') -Raw | ConvertFrom-Json).components | Where-Object id -eq 'sylvania-challenges'
 $sources = @("# Sources et licences", "", "Package HomeCraft Edition WoTLK v$version généré le $(Get-Date -Format 'yyyy-MM-dd HH:mm').", "",
     "## Composants", "", "| Composant | Version / commit | Source | Licence |", "|---|---|---|---|",
     "| Serveur AzerothCore (worldserver, authserver, extracteurs), fork SylvaniaCore-WoTLK | $($ws.ProductVersion) | https://github.com/azerothcore/azerothcore-wotlk (amont) | GPL-2.0 |",
@@ -139,6 +161,7 @@ $sources = @("# Sources et licences", "", "Package HomeCraft Edition WoTLK v$ver
     "| OpenSSL (libcrypto-3-x64.dll, libssl-3-x64.dll, legacy.dll) | 3.5 | https://www.openssl.org | Apache-2.0 |",
     "| HeidiSQL | portable | https://www.heidisql.com | GPL-2.0 |",
     "| Keira3 | $($keira.tag) ($($keira.commit)) | $($keira.source) | AGPL-3.0 |",
+    "| Défis Sylvania : mod-challenge-modes (version Sylvania), mod-survival, addon SylvaniaSurvival (Server\AddOns) | $($challenges.tag) ($($challenges.commit)) | $($challenges.source) | MIT, en-têtes AGPL-3.0 conservés : LICENCES\Sylvania-Challenges-* |",
     "| HomeCraft Edition WoTLK (launcher, scripts, documentation, identité visuelle) | v$version | Sources\Launcher, Sources\Build, Tools (ce package) | Propriétaire : LICENCE.txt |", "",
     "Les licences des composants tiers ci-dessus s'appliquent uniquement à ces composants ; la licence HomeCraft ne les restreint pas.", "",
     "## Modifications apportées aux composants", "",

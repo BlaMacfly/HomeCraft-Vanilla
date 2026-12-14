@@ -83,6 +83,8 @@ New-ConfFromDist (Join-Path $cfg 'worldserver.conf.dist') (Join-Path $cfg 'world
     'Updates.AutoSetup'       = 1
     'Warden.Enabled'          = 0          # obligatoire : HermesProxy ne relaie pas Warden (client 3.4.3)
     'FlashAtStart'            = 0
+    'EnablePlayerSettings'    = 1          # défis Sylvania : character_settings chargé et enregistré
+    'AddonChannel'            = 1          # jauges de l'addon Sylvania Survival
     'SourceDirectory'         = "`"$(Conf-Path $SourceDir)`""
     'MySQLExecutable'         = "`"$(Conf-Path (Join-Path $Layout.DbBin 'mysql.exe'))`""
 }) ([ordered]@{
@@ -104,6 +106,10 @@ Get-ChildItem (Join-Path $cfg 'modules') -Filter '*.conf.dist' | ForEach-Object 
         $values['AiPlayerbot.RandomBotAutologin'] = $(if ($RandomBots -gt 0) { 1 } else { 0 })
         # Serveur de commandes TCP du module (8888 par défaut, sur toutes les interfaces, sans authentification) : désactivé.
         $values['AiPlayerbot.CommandServerPort'] = 0
+    }
+    if ($_.Name -eq 'mod_survival.conf.dist') {
+        $values['Survival.Enabled'] = 1     # proposé à l'autel des défis (choix de chaque joueur)
+        $values['Survival.RealmID'] = 1     # = RealmID de worldserver.conf
     }
     New-ConfFromDist $_.FullName $out $values
 }

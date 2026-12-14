@@ -57,6 +57,9 @@ OpenSSL 3.5.9 (`C:\Program Files\OpenSSL-Win64`), MySQL 8.4.9 client (`C:\tools\
 Patch cœur Playerbot **retenu** : `Build/playerbot-core-89b810b2f.patch` (avril 2026, déjà appliqué sur la branche
 `homecraft-playerbots`) ; `Build/playerbot-core.patch` (version actuelle, 33 fichiers) ne s'applique pas au fork.
 Toujours produire un patch avec `git diff --output=` (jamais `Out-File` : BOM + CRLF).
+Défis Sylvania (depuis la 1.0.2) : `mod-challenge-modes` et `mod-survival` viennent du dépôt `BlaMacfly/Sylvania-Challenges`
+épinglé dans `Build/manifest.json` (clone `Build/src/sylvania-challenges`) et sont posés dans les sources 1.0 par
+`Build/Update-SylvaniaChallenges.ps1` ; leurs SQL passent par `Server/Database/migrations` (appliqués une fois par base).
 Clones : `Build/src/` (sylvaniacore-wotlk = le cœur à compiler ; azerothcore-master, azerothcore-playerbot,
 mod-playerbots = références, historiques complets) ; jamais dans le package.
 Compilation du cœur : `Build/Build-Core.ps1` dans un terminal interactif ; il compile via la jonction **`C:\hc`**

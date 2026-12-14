@@ -560,6 +560,42 @@ ALTER USER 'root'@'127.0.0.1' IDENTIFIED BY '{pw}';\nGRANT ALL PRIVILEGES ON *.*
         Ok(())
     }
 
+    /// Correctifs SQL appliqués une seule fois par base, y compris sur une installation existante (dont la base n'est
+    /// jamais réimportée) : `Server/Database/migrations/<base>/*.sql`, ordre alphabétique, suivis dans la table
+    /// `<base>.homecraft_migrations`. Les fichiers doivent être idempotents : une base restaurée depuis une sauvegarde
+    /// antérieure peut les revoir passer. Une base absente est ignorée (elle sera importée puis migrée au démarrage).
+    pub fn apply_migrations(&self, progress: &dyn Fn(&str)) -> Result<Vec<String>, String> {
+        let root = self.layout.sql_migrations();
+        let err = |e: mysql::Error| e.to_string();
+        let mut c = self.root_conn()?;
+        let mut applied = Vec::new();
+        for db in ALL_DATABASES {
+            let Ok(rd) = std::fs::read_dir(root.join(db)) else { continue };
+            let mut files: Vec<PathBuf> = rd.filter_map(Result::ok).map(|e| e.path()).filter(|p| p.extension().map(|x| x.eq_ignore_ascii_case("sql")).unwrap_or(false)).collect();
+            if files.is_empty() {
+                continue;
+            }
+            files.sort();
+            let exists: Option<u64> = c.query_first(format!("SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name='{db}'")).map_err(err)?;
+            if exists != Some(1) {
+                continue;
+            }
+            c.query_drop(format!("CREATE TABLE IF NOT EXISTS `{db}`.`homecraft_migrations` (`name` VARCHAR(190) NOT NULL PRIMARY KEY, `applied_at` DATETIME NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4")).map_err(err)?;
+            let done: Vec<String> = c.query(format!("SELECT `name` FROM `{db}`.`homecraft_migrations`")).map_err(err)?;
+            for f in files {
+                let name = f.file_name().unwrap_or_default().to_string_lossy().to_string();
+                if done.contains(&name) {
+                    continue;
+                }
+                progress(&format!("{db}/{name}"));
+                self.import_file(db, &f)?;
+                c.exec_drop(format!("INSERT INTO `{db}`.`homecraft_migrations` (`name`, `applied_at`) VALUES (?, NOW())"), (name.clone(),)).map_err(err)?;
+                applied.push(format!("{db}/{name}"));
+            }
+        }
+        Ok(applied)
+    }
+
     /// Objets du dump inutilisables ou bloquants en local (voir Documentation/03-Phase2-Serveur-local.md §4 ter) :
     /// 1. triggers/routines/vues/événements dont le DEFINER n'existe pas ici → MySQL refuse toute écriture (erreur 1449) ;
     /// 2. `active_arena_season` vide (dump « schéma seul ») → assertion au démarrage du worldserver.

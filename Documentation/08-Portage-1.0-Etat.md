@@ -61,7 +61,30 @@ Voir `docs/IMPLEMENTATION_VALIDATION.md` §5 : compilation du cœur (accord), te
   après « Initializing mod-playerbots », création des bots). Tant que la dernière ligne lue est l'une d'elles, l'attente du
   monde (20 min de base) est repoussée par tranches de 10 min jusqu'à une heure et l'accueil affiche
   MSG_WORLD_FIRST_BOTS. Non exercé sur ce PC : l'attente de base n'a jamais été atteinte.
-- **Base neuve** : le package livre les noms de mod-playerbots dans Server\Database\custom\acore_characters\`n  (Build\New-Package.ps1 -CoreSource), sans quoi aucun bot n'était créé.
+- **Base neuve** : le package livre les noms de mod-playerbots dans Server\Database\custom\acore_characters\
+  (Build\New-Package.ps1 -CoreSource), sans quoi aucun bot n'était créé.
 - **Fermeture forcée** : server::stop_leftovers et MySql::running_from_this_install (chemins canonisés,
   db::processes_from), repris de Vanilla.
 - **Suppression hors ligne** : db::delete_characters, colonnes relevées sur le schéma AzerothCore (CHARACTER_LINKS).
+
+## 6. Version 1.0.2 (2026-12-14) : défis Sylvania
+
+- **Source** : `BlaMacfly/Sylvania-Challenges` v1.0.0-beta.2, commit `545def6cb2b824f9340cc18ba46616124cfb56c3`
+  (`Build/manifest.json`, composant `sylvania-challenges`, empreintes SHA-256 des fichiers clés). Clone dans
+  `Build/src/sylvania-challenges` ; `Build/Update-SylvaniaChallenges.ps1` vérifie commit et empreintes puis remplace
+  `modules/mod-challenge-modes` et ajoute `modules/mod-survival` dans `Build/src/sylvaniacore-wotlk-1.0` (une seule copie
+  active, comme l'exige le guide du dépôt). Ces modules ne font partie d'aucun des deux correctifs (`homecraft.patch`,
+  `playerbots-llm.patch`) : ils se reproduisent par le manifeste et ce script. Seul `src/` d'un module est compilé
+  (`GetPathToModuleSource`), donc `mod-survival/tests/model_tests.cpp` (qui a son propre `main`) ne l'est pas.
+- **SQL** : nouveau mécanisme `db::apply_migrations` (fichiers de `Server/Database/migrations/<base>/`, une fois par base,
+  table `homecraft_migrations`), appelé à chaque démarrage et à la réparation, pour les installations existantes dont les
+  bases ne sont jamais réimportées. Le package y place les quatre SQL du dépôt (tous idempotents : `CREATE TABLE IF NOT
+  EXISTS`, colonne ajoutée seulement si absente, `DELETE` + `INSERT` de l'autel, aura insérée si absente).
+- **Configuration** : `EnablePlayerSettings = 1` et `AddonChannel = 1` forcés (worldserver.conf) ; `mod_survival.conf`
+  créé avec `Survival.Enabled = 1` à la première génération, `Survival.RealmID = 1` toujours ; modèles `.conf.dist` des deux
+  modules copiés depuis les sources par `New-Package.ps1`.
+- **Addon** : `Server/AddOns/SylvaniaSurvival` copié par `client::install_addons` dans `Interface/AddOns` du client 3.3.5a
+  à chaque lancement (fichier réécrit seulement s'il diffère, fichiers du joueur conservés ; client 3.4.3 non concerné).
+- **Installation principale de l'utilisateur** (`HomeCraft WoTLK`) : son `Server/acore` reste l'ancien cœur ; les défis
+  à jour n'y sont présents qu'après installation du cœur 1.0 (décision de l'utilisateur). Le package et le dossier du
+  Bureau, eux, les contiennent.
