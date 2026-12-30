@@ -693,6 +693,14 @@ ALTER USER 'root'@'127.0.0.1' IDENTIFIED BY '{pw}';\nGRANT ALL PRIVILEGES ON *.*
             .map_err(|e| e.to_string())
     }
 
+    /// Nombre de tables d'une base (0 : base vide ou absente).
+    pub fn table_count(&self, db: &str) -> Result<u64, String> {
+        let mut c = self.root_conn()?;
+        c.query_first::<u64, _>(format!("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='{db}'"))
+            .map(|v| v.unwrap_or(0))
+            .map_err(|e| e.to_string())
+    }
+
     /// Suppression définitive d'un compte et de ses personnages, serveur arrêté : toutes les tables de
     /// `acore_characters` possédant une colonne `guid`, `item_instance` (owner_guid), puis les tables de compte
     /// de `acore_auth`. Renvoie le nombre de personnages supprimés.

@@ -74,10 +74,21 @@ pub fn generate_configs(layout: &Layout, db: &MySql, settings: &Settings) -> Res
     std::fs::create_dir_all(cfg.join("modules")).map_err(|e| e.to_string())?;
     let creds = db.creds();
     let q = |p: PathBuf| format!("\"{}\"", Layout::conf_path(&p));
-    // Dépôt source du cœur : amorçage/updates par le serveur seulement s'il est présent (poste de développement).
-    let source = layout.core_source_dir();
-    let updates_mask = if source.is_some() { 15 } else { 0 };
-    let source_conf = source.as_ref().map(|p| q(p.clone())).unwrap_or_else(|| "\"\"".into());
+    // Arbre source donné au serveur (corrigé le 2026-12-30, panne du premier démarrage de la 1.0.2) :
+    // - poste de développement déclaré (HOMECRAFT_WOTLK_CORE_SOURCE) : dépôt complet, updater sur les quatre bases ;
+    // - installation d'utilisateur : mini-arbre livré `Server/Database/source` (SQL de acore_playerbots), updater
+    //   seulement sur acore_playerbots ; auth, characters et world viennent des dumps et des migrations.
+    // `SourceDirectory` n'est plus jamais vide : vide, AzerothCore prenait le chemin des sources compilé dans le
+    // binaire (`C:/hc10/…`, absent chez l'utilisateur) pour remplir la base PlayerBots vide, échouait et s'arrêtait.
+    // Chemin passé par la racine sans espace : le serveur transmet ces fichiers au client mysql.
+    let dev_source = layout.core_source_dir();
+    let source = match &dev_source {
+        Some(p) => p.clone(),
+        None => layout.short_root().map(|r| r.join("Server").join("Database").join("source")).unwrap_or_else(|_| layout.bundled_sql_source()),
+    };
+    let playerbots_updates = layout.playerbots_sql_available();
+    let updates_mask: u32 = if dev_source.is_some() { 15 } else if playerbots_updates { 8 } else { 0 };
+    let source_conf = q(source.clone());
     let mysql_exe = q(layout.mysql_bin().join("mysql.exe"));
 
     // authserver.conf
@@ -107,7 +118,7 @@ pub fn generate_configs(layout: &Layout, db: &MySql, settings: &Settings) -> Res
     set_conf_value(&mut w, "Console.Enable", "1")?;
     set_conf_value(&mut w, "Ra.Enable", "0")?;
     set_conf_value(&mut w, "SOAP.Enabled", "0")?;
-    set_conf_value(&mut w, "Updates.EnableDatabases", &updates_mask.to_string())?;
+    set_conf_value(&mut w, "Updates.EnableDatabases", &(updates_mask & 7).to_string())?;
     set_conf_value(&mut w, "Updates.AutoSetup", "1")?;
     set_conf_value(&mut w, "SourceDirectory", &source_conf)?;
     set_conf_value(&mut w, "MySQLExecutable", &mysql_exe)?;
@@ -173,6 +184,9 @@ pub fn generate_configs(layout: &Layout, db: &MySql, settings: &Settings) -> Res
         apply_module_overrides(&name, &mut lines, creds, settings)?;
         if name == "playerbots.conf" {
             low_computer_playerbots(&mut lines, settings.low_computer)?;
+            // Lu par mod-playerbots (Playerbots.cpp, valeur par défaut « vrai ») dans ce fichier, chargé après
+            // worldserver.conf : la valeur écrite seulement dans worldserver.conf était écrasée par le 1 du modèle.
+            set_conf_value(&mut lines, "Playerbots.Updates.EnableDatabases", if updates_mask & 8 != 0 { "1" } else { "0" })?;
         }
         // Pont IA (clés lues par Build/azerothcore-patches/playerbots-llm.patch, hors modèle : retirées puis réécrites
         // en fin de fichier à chaque génération).
@@ -415,6 +429,58 @@ pub struct WorldServer {
     /// Vrai pendant une étape longue et silencieuse d'un premier démarrage (voir LONG_STEPS) : l'attente du monde est
     /// alors prolongée par l'orchestrateur.
     pub long_step: Arc<AtomicBool>,
+    /// Dernières lignes de la console (stdout et stderr), pour expliquer un échec de démarrage.
+    tail: Arc<std::sync::Mutex<std::collections::VecDeque<String>>>,
+    /// Lecteurs de la console : attendus après la fin du processus pour ne perdre aucune ligne du diagnostic.
+    readers: Vec<std::thread::JoinHandle<()>>,
+}
+
+/// Lignes de console conservées pour le diagnostic.
+const TAIL_LINES: usize = 80;
+
+/// Cause reconnue dans la console de worldserver, en français, avec la marche à suivre. Les motifs viennent des
+/// messages d'AzerothCore (DBUpdater, DatabaseLoader, DBCStores, réseau) ; la première ligne reconnue l'emporte.
+pub fn diagnose_world_console(lines: &[String]) -> Option<String> {
+    let find = |pat: &str| lines.iter().find(|l| l.contains(pat));
+    if let Some(l) = find("Could not populate the") {
+        let db = l.split("Could not populate the ").nth(1).and_then(|s| s.split(' ').next()).unwrap_or("?").to_string();
+        let path = lines.iter().find_map(|x| x.split("Directory \"").nth(1).and_then(|s| s.split('"').next()).map(str::to_string));
+        let applying = lines.iter().rev().find_map(|x| x.split(">> Applying '").nth(1).and_then(|s| s.split('\'').next()).map(str::to_string));
+        return Some(match (path, applying) {
+            // Dossier des SQL d'installation absent (panne de la 1.0.2 : chemin des sources du poste de build).
+            (Some(p), _) => format!(
+                "la base {db} est vide et le serveur n'a pas trouvé ses fichiers SQL d'installation (dossier cherché : {p}). \
+                 Installation incomplète ou ancienne version : installez la dernière version du package par-dessus (vos \
+                 personnages, comptes et réglages, dans UserData, sont conservés)."
+            ),
+            // Fichiers présents mais l'un d'eux n'a pas pu être appliqué (fichier abîmé, MySQL interrompue).
+            (None, Some(f)) => format!(
+                "la base {db} est vide et le fichier d'installation « {f} » n'a pas pu être appliqué (fichier abîmé ou \
+                 MySQL interrompue). Installez la dernière version du package par-dessus (UserData est conservé), puis \
+                 redémarrez. Si l'erreur persiste, joignez le diagnostic (onglet Sauvegardes) à votre demande d'aide."
+            ),
+            (None, None) => format!("le remplissage de la base {db}, vide, a échoué. Voir Logs/server/worldserver.console.log."),
+        });
+    }
+    if let Some(l) = find("Could not update the") {
+        return Some(format!("une mise à jour de base de données a échoué ({}). Voir les lignes précédentes ; RÉPARER réimporte les bases manquantes.", l.trim()));
+    }
+    if find("Could not prepare statements").is_some() || (find("Table '").is_some() && find("doesn't exist").is_some()) {
+        return Some("le schéma d'une base ne correspond pas à ce serveur (table ou colonne manquante). Utilisez RÉPARER, ou réimportez la base monde.".into());
+    }
+    if find("NOT opened").is_some() || find("Access denied").is_some() || find("Can't connect to MySQL").is_some() {
+        return Some("connexion à la base de données impossible (MySQL arrêtée, identifiants ou base absente). Utilisez RÉPARER.".into());
+    }
+    if find("outdated DBC").is_some() || find("DBC files").is_some() {
+        return Some("fichiers DBC du client absents ou d'une autre version (3.3.5a attendue). Utilisez RÉPARER pour ré-extraire les données du client.".into());
+    }
+    if find("Map file").is_some() && find("does not exist").is_some() || find("vmap").map(|l| l.contains("not found") || l.contains("failed")).unwrap_or(false) {
+        return Some("cartes ou collisions du client introuvables. Utilisez RÉPARER pour ré-extraire les données du client.".into());
+    }
+    if find("Failed to initialize network").is_some() || find("Failed to bind").is_some() {
+        return Some(format!("le port {WORLD_PORT} n'a pas pu être ouvert : un autre programme (ou un autre serveur HomeCraft) l'utilise déjà."));
+    }
+    None
 }
 
 impl WorldServer {
@@ -437,6 +503,8 @@ impl WorldServer {
         let world_ready = Arc::new(AtomicBool::new(false));
         let players_saved = Arc::new(AtomicBool::new(false));
         let long_step = Arc::new(AtomicBool::new(false));
+        let tail = Arc::new(std::sync::Mutex::new(std::collections::VecDeque::with_capacity(TAIL_LINES)));
+        let mut readers = Vec::new();
         let stdin = child.stdin.take();
         let stdout = child.stdout.take().ok_or("sortie standard de worldserver indisponible")?;
         let stderr = child.stderr.take().ok_or("sortie d'erreur de worldserver indisponible")?;
@@ -447,8 +515,9 @@ impl WorldServer {
             let ready = world_ready.clone();
             let saved = players_saved.clone();
             let long = long_step.clone();
+            let tail = tail.clone();
             let mut file = file.as_ref().and_then(|f| f.try_clone().ok());
-            std::thread::spawn(move || {
+            readers.push(std::thread::spawn(move || {
                 let mut reader = BufReader::new(reader);
                 let mut buf = Vec::new();
                 loop {
@@ -470,6 +539,12 @@ impl WorldServer {
                             if let Some(f) = file.as_mut() {
                                 let _ = writeln!(f, "{line}");
                             }
+                            if let Ok(mut t) = tail.lock() {
+                                if t.len() >= TAIL_LINES {
+                                    t.pop_front();
+                                }
+                                t.push_back(line.clone());
+                            }
                             // Les barres de progression des updates sont très verbeuses : on filtre les lignes « >> Applying ».
                             if line.starts_with(">> Applying") {
                                 continue;
@@ -478,9 +553,9 @@ impl WorldServer {
                         }
                     }
                 }
-            });
+            }));
         }
-        Ok(WorldServer { child, stdin, world_ready, players_saved, long_step })
+        Ok(WorldServer { child, stdin, world_ready, players_saved, long_step, tail, readers })
     }
 
     /// Prêt = port du monde ouvert ET « World Initialized » lu sur la console.
@@ -500,6 +575,48 @@ impl WorldServer {
 
     pub fn is_running(&mut self) -> bool {
         matches!(self.child.try_wait(), Ok(None))
+    }
+
+    /// Explication d'un démarrage du monde qui n'a pas abouti, pour le journal et l'écran (ajouté le 2026-12-30 : le
+    /// launcher affichait « le serveur de jeu ne répond pas dans le délai imparti » une seconde après le lancement,
+    /// alors que worldserver s'était arrêté, et ses lignes de console n'arrivaient qu'après l'erreur).
+    /// Distingue un processus arrêté (code de sortie) d'un processus vivant qui n'a pas fini de charger, reconnaît les
+    /// causes connues dans la console et joint ses dernières lignes.
+    pub fn failure_report(&mut self, waited: Duration) -> String {
+        let exit = self.child.try_wait().ok().flatten();
+        if exit.is_some() {
+            // Processus terminé : ses lecteurs de console finissent de vider les tubes, on les attend (2 s au plus).
+            let until = Instant::now() + Duration::from_secs(2);
+            while Instant::now() < until && self.readers.iter().any(|h| !h.is_finished()) {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        }
+        let lines: Vec<String> = self.tail.lock().map(|t| t.iter().cloned().collect()).unwrap_or_default();
+        let mut out = match exit {
+            Some(st) => match st.code() {
+                Some(c) if c < 0 || c > 0xFFFF => format!("worldserver s'est arrêté au bout de {} s (code 0x{:08X} : plantage)", waited.as_secs(), c as u32),
+                Some(c) => format!("worldserver s'est arrêté au bout de {} s (code {c})", waited.as_secs()),
+                None => format!("worldserver s'est arrêté au bout de {} s", waited.as_secs()),
+            },
+            None => format!(
+                "worldserver tourne toujours mais n'est pas prêt au bout de {} min ({})",
+                waited.as_secs() / 60,
+                if self.world_ready.load(Ordering::SeqCst) { format!("monde chargé, port {WORLD_PORT} fermé") } else { "chargement du monde inachevé".into() }
+            ),
+        };
+        if let Some(cause) = diagnose_world_console(&lines) {
+            out.push_str("\nCause probable : ");
+            out.push_str(&cause);
+        }
+        let last: Vec<&String> = lines.iter().rev().take(15).collect::<Vec<_>>().into_iter().rev().collect();
+        if !last.is_empty() {
+            out.push_str("\nDernières lignes de la console du serveur (complète : Logs/server/worldserver.console.log) :");
+            for l in last {
+                out.push_str("\n    ");
+                out.push_str(l);
+            }
+        }
+        out
     }
 
     pub fn send(&mut self, command: &str) -> Result<(), String> {
@@ -679,5 +796,34 @@ mod tests {
         for (k, v) in LOW_COMPUTER_WORLD {
             set_conf_value(&mut lines, k, v).unwrap_or_else(|e| panic!("{e}"));
         }
+    }
+}
+
+#[cfg(test)]
+mod diag_tests {
+    use super::diagnose_world_console;
+
+    /// Lignes du journal de l'utilisateur de la 1.0.2 (panne du premier démarrage, 2026-12-30).
+    #[test]
+    fn diagnostic_base_playerbots_sans_sql() {
+        let lines: Vec<String> = [
+            ">> Directory \"C:/hc10/modules/mod-playerbots/data/sql/playerbots/base/\" not exist",
+            "Could not populate the Playerbots database, see log for details.",
+            "Database Playerbots is empty, auto populating it...",
+        ]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+        let d = diagnose_world_console(&lines).expect("cause reconnue");
+        assert!(d.contains("Playerbots"), "{d}");
+        assert!(d.contains("C:/hc10/modules/mod-playerbots/data/sql/playerbots/base/"), "{d}");
+    }
+
+    #[test]
+    fn diagnostic_port_occupe_et_inconnu() {
+        let port = vec!["Failed to initialize network".to_string()];
+        assert!(diagnose_world_console(&port).unwrap().contains("port"));
+        let rien = vec!["World Initialized In 1 Minutes".to_string()];
+        assert!(diagnose_world_console(&rien).is_none());
     }
 }

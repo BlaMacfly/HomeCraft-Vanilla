@@ -1,5 +1,28 @@
 # Historique — HomeCraft Edition WoTLK
 
+## 1.0.3 (correctif, 2026-12-30)
+
+- **Corrigé : le serveur de jeu ne démarrait pas sur une installation neuve de la 1.0.2** (« Chargement du monde : le
+  serveur de jeu ne répond pas dans le délai imparti », une seconde après le lancement). La base `acore_playerbots`
+  n'est pas livrée en dump : worldserver la crée au premier démarrage avec les SQL de mod-playerbots. Ces fichiers
+  n'étaient pas dans le package, et `SourceDirectory` vide renvoyait au chemin des sources compilé dans le binaire
+  (`C:/hc10`, poste de build) : « Could not populate the Playerbots database », arrêt immédiat. Ça ne se voyait pas sur
+  le poste de développement, où ce chemin existe.
+  - Le package livre `Server\Database\source\modules\mod-playerbots\data\sql\playerbots` (base, mises à jour) ; le
+    launcher l'indique toujours au serveur (`SourceDirectory`, jamais vide) et active l'updater sur `acore_playerbots`
+    seulement (les autres bases viennent des dumps et des migrations).
+  - `Playerbots.Updates.EnableDatabases` est écrit dans `playerbots.conf` : le modèle du module, chargé après
+    `worldserver.conf`, écrasait la valeur du launcher.
+  - Le poste de développement n'utilise plus d'office les sources de `Build\src` ou `C:\hc` (variable
+    `HOMECRAFT_WOTLK_CORE_SOURCE` à déclarer) : il démarre comme une installation d'utilisateur.
+- **Diagnostic d'un démarrage raté** : le launcher distingue un worldserver arrêté (code de sortie, plantage) d'un
+  worldserver qui ne finit pas de charger, reconnaît les causes connues (fichiers SQL absents, base vide, schéma
+  incompatible, connexion MySQL, données du client, port occupé) et joint les 15 dernières lignes de sa console ; ces
+  lignes sont écrites dans le journal avant l'erreur. Une base PlayerBots vide sans fichiers d'installation est
+  signalée avant le lancement.
+- Mise à niveau : installer la 1.0.3 par-dessus la 1.0.2 suffit (UserData est conservé) ; la base PlayerBots vide est
+  remplie au premier démarrage.
+
 ## 1.0.2 (en cours de validation, 2026-12-14)
 
 - **Défis Sylvania à jour** : `mod-challenge-modes` et le nouveau module **`mod-survival`** viennent du dépôt

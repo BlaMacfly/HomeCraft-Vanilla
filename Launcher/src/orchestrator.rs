@@ -1356,6 +1356,33 @@ impl Orchestrator {
             }
         }
 
+        // Base acore_playerbots vide (première installation : aucun dump livré) : worldserver la crée lui-même depuis
+        // les SQL du module livrés dans Server/Database/source. Sans ces fichiers il s'arrêterait aussitôt : on le
+        // dit clairement au lieu de le lancer (panne de la 1.0.2 chez les utilisateurs, 2026-12-30).
+        if let Some(db) = self.db.as_ref() {
+            if db.table_count(crate::paths::DB_PLAYERBOTS).unwrap_or(1) == 0 {
+                if self.layout.playerbots_sql_available() {
+                    self.log(format!(
+                        "base {} vide : le serveur va la créer depuis {} (premier démarrage, quelques minutes)",
+                        crate::paths::DB_PLAYERBOTS,
+                        self.layout.bundled_sql_source().display()
+                    ));
+                } else {
+                    let base = crate::paths::Layout::playerbots_base_sql(&self.layout.sql_source());
+                    return self.fail_ret(
+                        "base PlayerBots",
+                        format!(
+                            "la base {} est vide et ses fichiers d'installation sont absents ({}). Le package est incomplet ou \
+                             d'une version antérieure à 1.0.3 : installez la dernière version par-dessus (UserData, qui \
+                             contient vos personnages et réglages, est conservé).",
+                            crate::paths::DB_PLAYERBOTS,
+                            base.display()
+                        ),
+                    );
+                }
+            }
+        }
+
         self.set(State::StartingWorld, tr!(MSG_WORLD), 0.7);
         let mut m = match WorldServer::start(&self.layout, self.log_tx.clone()) {
             Ok(m) => m,
@@ -1378,7 +1405,13 @@ impl Orchestrator {
             }
             match m.wait_ready(Duration::from_millis(500)) {
                 Ok(()) => break,
-                Err(e) if std::time::Instant::now() > deadline || !m.is_running() => return self.fail_ret("chargement du monde", e),
+                // Processus arrêté ou délai dépassé : rapport détaillé (code de sortie, cause reconnue, dernières lignes),
+                // après avoir vidé la console dans le journal pour que ses lignes précèdent l'erreur.
+                Err(_) if std::time::Instant::now() > deadline || !m.is_running() => {
+                    let report = m.failure_report(started.elapsed());
+                    self.drain_server_logs();
+                    return self.fail_ret("chargement du monde", report);
+                }
                 Err(_) => {}
             }
         }

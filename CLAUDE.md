@@ -86,6 +86,14 @@ vérifier l'absence de secret (mots de passe, clés, adresses du VPS de producti
   y saisir 3316), authserver **3725**, worldserver **8086**, pont IA 15911, HermesProxy 1119/8081/8084 et instance **8096**
   (son 8086 par défaut entre en conflit), tous sur 127.0.0.1 ; multijoueur 11011 (partie ouverte seulement). Vanilla
   3315/3724/8085, BC 3726/8087 : les éditions coexistent. HeidiSQL (`Tools/HeidiSQL`) et Keira3 se connectent en root.
+- **Base `acore_playerbots` (correctif 1.0.3, 2026-12-30, `Documentation/09-Correctif-1.0.3-Demarrage.md`)** : aucun dump
+  livré ; worldserver la crée au premier démarrage depuis `Server/Database/source/modules/mod-playerbots/data/sql/playerbots`
+  (livré par `Build/New-Package.ps1`), indiqué par `SourceDirectory` (jamais vide : vide, le cœur prend le chemin des
+  sources compilé dans le binaire, `C:/hc10`). `Playerbots.Updates.EnableDatabases` s'écrit dans **`playerbots.conf`**
+  (chargé après worldserver.conf). Les sources complètes du cœur ne servent que si `HOMECRAFT_WOTLK_CORE_SOURCE` est
+  déclarée : plus de détection automatique de `Build/src` ou `C:\hc`, qui faisait tourner le poste de développement
+  autrement qu'une installation d'utilisateur et a masqué la panne de la 1.0.2. Pour tester comme un utilisateur,
+  masquer aussi les jonctions `C:\hc` et `C:\hc10` (le binaire y cherche ses SQL).
 - `acore_auth.build_info` est vide dans le dump du royaume : sans la ligne 12340, authserver refuse tout client (code 9).
   `server::ensure_realm` et `Tools/Run-World.ps1` l'insèrent (INSERT IGNORE).
 - `Server/Data/dbc` vient du VPS (enUS 3.3.5a complet) : les DBC Map/AreaTable des clients frFR locaux sont 3.3.3a.

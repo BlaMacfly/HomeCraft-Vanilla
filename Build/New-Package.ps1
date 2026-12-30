@@ -84,6 +84,22 @@ $cc = Join-Path $out 'Server\Database\custom\acore_characters'
 New-Item -ItemType Directory -Force $cc | Out-Null
 foreach ($n in 'playerbots_names.sql', 'playerbots_guild_names.sql', 'playerbots_arena_team_names.sql') { Copy-Item (Join-Path $pbData $n) (Join-Path $cc "mod-playerbots-$n") }
 
+Step "SQL d'installation de acore_playerbots (Server\Database\source, SourceDirectory du serveur)"
+# Aucun dump n'est livré pour acore_playerbots : worldserver la crée lui-même au premier démarrage (base vide) puis la
+# tient à jour, avec ces fichiers. Sans eux, SourceDirectory vide renvoyait au chemin des sources compilé dans le
+# binaire (C:/hc10, poste de build) : « Could not populate the Playerbots database » et arrêt immédiat du serveur chez
+# tous les utilisateurs de la 1.0.2 (correctif du 2026-12-30). Disposition identique au dépôt (convention de l'updater).
+$pbSrc = Join-Path $CoreSource 'modules\mod-playerbots\data\sql\playerbots'
+$pbOut = Join-Path $out 'Server\Database\source\modules\mod-playerbots\data\sql\playerbots'
+if (-not (Test-Path (Join-Path $pbSrc 'base\updates_include.sql'))) { throw "SQL de acore_playerbots introuvables ($pbSrc) : -CoreSource" }
+foreach ($d in 'base', 'updates', 'custom', 'archive') {
+    New-Item -ItemType Directory -Force (Join-Path $pbOut $d) | Out-Null
+    if (Test-Path (Join-Path $pbSrc $d)) { CopyTree (Join-Path $pbSrc $d) (Join-Path $pbOut $d) }
+}
+$pbCount = @(Get-ChildItem (Join-Path $pbOut 'base') -Filter '*.sql').Count
+if ($pbCount -lt 20) { throw "SQL de base de acore_playerbots incomplets ($pbCount fichiers dans $pbOut\base)" }
+Step "   $pbCount fichiers de base, $(@(Get-ChildItem (Join-Path $pbOut 'updates') -Filter '*.sql').Count) mises à jour"
+
 Step "Défis Sylvania (Sylvania-Challenges, Build/manifest.json) : modèles .conf.dist, correctifs SQL, addon Survival"
 # Correctifs appliqués une fois par base par le launcher, y compris sur une installation existante (fichiers idempotents ;
 # le nom du fichier sert de repère dans <base>.homecraft_migrations : ne jamais renommer un fichier livré).

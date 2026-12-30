@@ -84,12 +84,34 @@ impl Layout {
     pub fn server_logs(&self) -> PathBuf { self.logs().join("server") }
     pub fn launcher_log(&self) -> PathBuf { self.logs().join("launcher.log") }
 
-    /// Dépôt source du cœur (data/sql/base, updates, modules/*/data/sql) pour l'amorçage automatique des bases
-    /// par l'updater d'AzerothCore. Présent sur le poste de développement seulement (clone `Build/src/…`) ;
-    /// absent du package : les dumps font alors foi et l'updater est désactivé.
+    /// Dépôt source complet du cœur (data/sql/base, updates, modules/*/data/sql) pour l'updater d'AzerothCore sur
+    /// toutes les bases. **Opt-in explicite** par la variable `HOMECRAFT_WOTLK_CORE_SOURCE` (poste de développement).
+    /// Corrigé le 2026-12-30 : la détection automatique de `Build/src/…` et de `C:\hc` faisait fonctionner le poste de
+    /// développement autrement qu'une installation d'utilisateur, ce qui a masqué l'échec du premier démarrage de la
+    /// 1.0.2 (base PlayerBots vide, remplie depuis les sources absentes chez l'utilisateur).
     pub fn core_source_dir(&self) -> Option<PathBuf> {
-        let candidates = [self.root.join("Build").join("src").join("sylvaniacore-wotlk"), PathBuf::from(r"C:\hc")];
-        candidates.into_iter().find(|p| p.join("data").join("sql").join("base").is_dir())
+        let p = PathBuf::from(std::env::var_os("HOMECRAFT_WOTLK_CORE_SOURCE")?);
+        p.join("data").join("sql").join("base").is_dir().then_some(p)
+    }
+
+    /// Mini-arbre source livré dans le package (`Server/Database/source`) : uniquement les SQL dont l'updater a besoin
+    /// sur une installation d'utilisateur, aujourd'hui ceux de la base `acore_playerbots`
+    /// (`modules/mod-playerbots/data/sql/playerbots/{base,updates,custom,archive}`). Sert de `SourceDirectory` : sans
+    /// valeur, AzerothCore retombe sur le chemin des sources compilé dans le binaire (`C:/hc10` sur le poste de build).
+    pub fn bundled_sql_source(&self) -> PathBuf { self.root.join("Server").join("Database").join("source") }
+
+    /// Dossier des SQL de base de `acore_playerbots` sous un arbre source donné (convention de l'updater).
+    pub fn playerbots_base_sql(source: &Path) -> PathBuf {
+        source.join("modules").join("mod-playerbots").join("data").join("sql").join("playerbots").join("base")
+    }
+
+    /// Arbre source à donner au serveur : celui du développeur s'il est déclaré, sinon celui du package.
+    pub fn sql_source(&self) -> PathBuf { self.core_source_dir().unwrap_or_else(|| self.bundled_sql_source()) }
+
+    /// Les SQL de base de `acore_playerbots` sont-ils disponibles (contrôle avant le premier démarrage) ?
+    pub fn playerbots_sql_available(&self) -> bool {
+        let base = Self::playerbots_base_sql(&self.sql_source());
+        std::fs::read_dir(&base).map(|rd| rd.filter_map(Result::ok).any(|e| e.path().extension().map(|x| x == "sql").unwrap_or(false))).unwrap_or(false)
     }
 
     /// Les composants gérés sont-ils présents ? (état NON INSTALLÉ sinon)
