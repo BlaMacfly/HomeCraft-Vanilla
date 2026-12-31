@@ -20,6 +20,17 @@
   incompatible, connexion MySQL, données du client, port occupé) et joint les 15 dernières lignes de sa console ; ces
   lignes sont écrites dans le journal avant l'erreur. Une base PlayerBots vide sans fichiers d'installation est
   signalée avant le lancement.
+- **Corrigé : extraction refusée avec un client frFR modifié** (« Les DBC extraits de ce client ne sont pas au niveau
+  3.3.5a (Map.dbc sans le sanctum Rubis) »). Certains clients frFR n'ont leurs DBC 3.3.5a que dans des patchs ajoutés
+  (`Data\frFR\patch-frfr-q.mpq` contient Map.dbc 3.3.5a, alors que `patch-frFR-3.MPQ` n'en a pas). Le jeu charge ces
+  archives, l'extracteur d'AzerothCore les ignorait.
+  - `map_extractor` (cœur, `Build/azerothcore-patches/client-modifie.patch`) lit aussi `Data\patch-<4-9,a-z>.MPQ` et
+    `Data\<locale>\patch-<locale>-<a-z>.MPQ`, dans l'ordre du jeu, pour les DBC, les caméras et les cartes : il extrait
+    ce que voit le client. Sans ces archives (client d'origine), rien ne change.
+  - worldserver : l'absence de la seule zone 4987 (sanctum Rubis), qu'aucune archive de ces clients ne contient, devient
+    un avertissement : ce raid est indisponible, le reste fonctionne. Les six autres contrôles de version restent
+    bloquants.
+  - Le launcher applique les mêmes contrôles que le serveur et nomme les fichiers trop anciens.
 - Mise à niveau : installer la 1.0.3 par-dessus la 1.0.2 suffit (UserData est conservé) ; la base PlayerBots vide est
   remplie au premier démarrage.
 

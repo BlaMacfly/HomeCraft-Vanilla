@@ -92,13 +92,29 @@ pub fn dbc_max_id(path: &Path) -> Option<u32> {
     Some(max)
 }
 
-/// Les DBC sont-ils bien au niveau 3.3.5a ? (Map.dbc doit contenir 724 Ruby Sanctum, AreaTable.dbc 4987 : certains
-/// clients frFR « 3.3.5a » recomposés embarquent des DBC 3.3.3a et le serveur refuse de démarrer.)
+/// Les DBC sont-ils bien au niveau 3.3.5a ? (voir DBC_335_CHECKS ; l'extracteur lit aussi les patchs ajoutés au client,
+/// comme le jeu, car certains clients frFR n'ont leurs DBC 3.3.5a que dans ces archives.)
 pub fn dbc_up_to_date(layout: &Layout) -> Option<bool> {
+    dbc_outdated(layout).map(|v| v.is_empty())
+}
+
+/// Contrôles bloquants du serveur (DBCStores.cpp, correctif HomeCraft du 2026-12-31) : dernière entrée 3.3.5a de chaque
+/// fichier. AreaTable 4987 (zone du sanctum Rubis) n'en fait plus partie : absente des clients frFR modifiés, elle ne
+/// rend indisponible que ce raid, et le serveur se contente d'un avertissement.
+pub const DBC_335_CHECKS: &[(&str, u32)] =
+    &[("CharTitles.dbc", 177), ("GemProperties.dbc", 1629), ("Item.dbc", 56806), ("ItemExtendedCost.dbc", 2997), ("Map.dbc", 724), ("Spell.dbc", 80864)];
+
+/// Fichiers DBC antérieurs à la 3.3.5a (nom et entrée manquante) ; None si les DBC ne sont pas encore extraits.
+pub fn dbc_outdated(layout: &Layout) -> Option<Vec<String>> {
     let d = layout.server_data().join("dbc");
-    let map = dbc_max_id(&d.join("Map.dbc"))?;
-    let area = dbc_max_id(&d.join("AreaTable.dbc"))?;
-    Some(map >= 724 && area >= 4987)
+    dbc_max_id(&d.join("Map.dbc"))?;
+    Some(
+        DBC_335_CHECKS
+            .iter()
+            .filter(|(f, id)| dbc_max_id(&d.join(f)).map(|m| m < *id).unwrap_or(true))
+            .map(|(f, id)| format!("{f} sans l'entrée {id}"))
+            .collect(),
+    )
 }
 
 /// Présence des données extraites du client (seuils : 3.3.5a compte 246 DBC, 5 703 tuiles de cartes, 12 465 vmaps, 3 738 mmaps).
@@ -207,8 +223,11 @@ pub fn extract(layout: &Layout, client_dir: &Path, steps: &[ExtractStep], sink: 
         if keep_dbc {
             let _ = std::fs::remove_dir_all(data.join("dbc"));
             std::fs::rename(&backup, data.join("dbc")).map_err(|e| e.to_string())?;
-        } else if dbc_up_to_date(layout) == Some(false) {
-            return Err(crate::tr!(MSG_DBC_OUTDATED).into());
+        } else if let Some(bad) = dbc_outdated(layout).filter(|v| !v.is_empty()) {
+            return Err(crate::tr!(MSG_DBC_OUTDATED).replace("{files}", &bad.join(", ")));
+        }
+        if dbc_max_id(&data.join("dbc").join("AreaTable.dbc")).map(|m| m < 4987).unwrap_or(false) {
+            let _ = sink.send("DBC : ce client n'a pas la zone du sanctum Rubis (AreaTable.dbc sans l'entrée 4987) ; ce raid sera indisponible, tout le reste fonctionne".into());
         }
     }
     if steps.contains(&ExtractStep::Vmaps) {

@@ -221,6 +221,11 @@ pub struct Orchestrator {
     mmaps_job: Option<Child>,
 }
 
+/// Vrai quand le fil de l'orchestrateur a terminé (génération des mmaps interrompue, services arrêtés). `main` l'attend
+/// avant de quitter : un délai fixe de 200 ms laissait mmaps_generator orphelin quand l'orchestrateur finissait encore
+/// une commande précédente (constaté le 2026-12-31).
+pub static ORCHESTRATOR_DONE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 pub fn spawn(layout: Layout, settings: Settings) -> (Arc<Mutex<Snapshot>>, Sender<Command>) {
     let shared = Arc::new(Mutex::new(Snapshot {
         state: State::Installed,
@@ -265,6 +270,7 @@ pub fn spawn(layout: Layout, settings: Settings) -> (Arc<Mutex<Snapshot>>, Sende
             let log_file = std::fs::create_dir_all(layout.logs()).ok().and_then(|_| std::fs::OpenOptions::new().create(true).append(true).open(layout.launcher_log()).ok());
             let mut o = Orchestrator { layout, settings, shared: shared2, rx, log_tx, log_rx, db: None, db_owned: false, db_annex: false, auth: None, world: None, hermes: None, games: Vec::new(), log_file, mmaps_job: None };
             o.run();
+            ORCHESTRATOR_DONE.store(true, std::sync::atomic::Ordering::SeqCst);
         })
         .expect("thread orchestrateur");
     (shared, tx)
@@ -345,15 +351,17 @@ impl Orchestrator {
             self.drain_server_logs();
             match self.rx.recv_timeout(Duration::from_millis(1000)) {
                 Ok(Command::Shutdown) => {
-                    self.stop_all();
+                    // mmaps d'abord : stop_all (vérification des fichiers comprise) peut durer plus que les 200 ms que le
+                    // fil principal laisse avant de quitter, et mmaps_generator restait alors orphelin (2026-12-31).
                     self.abort_mmaps();
+                    self.stop_all();
                     break;
                 }
                 Ok(cmd) => self.handle(cmd),
                 Err(mpsc::RecvTimeoutError::Timeout) => self.tick(),
                 Err(mpsc::RecvTimeoutError::Disconnected) => {
-                    self.stop_all();
                     self.abort_mmaps();
+                    self.stop_all();
                     break;
                 }
             }

@@ -79,3 +79,55 @@ package final `Build/package/HomeCraft-Edition-WoTLK-v1.0.3(.zip)` contient l'ex
 - Le contrôle avant lancement a lieu après le démarrage de l'authserver (sans conséquence : tout est arrêté ensuite).
 - Non testé : le jeu en client réel sur l'installation corrigée ; l'installation de l'utilisateur elle-même (à lui de
   confirmer avec la 1.0.3).
+
+## 6. Second signalement : extraction refusée avec un client frFR modifié (2026-12-31)
+
+Même utilisateur, une fois la base PlayerBots réglée : « Les DBC extraits de ce client ne sont pas au niveau 3.3.5a
+(Map.dbc sans le sanctum Rubis) : ce client frFR a été recomposé avec des données 3.3.3a ». Consigne de l'utilisateur :
+l'extraction doit fonctionner depuis ce client modifié (wowdecomp x64 frFR, celui de `Client/`), sans DBC venus d'ailleurs.
+
+### Mesures (outil d'inspection MPQ, crate wow-mpq 0.7.0)
+
+Archive par archive, dernière entrée 3.3.5a exigée par le cœur (`DBCStores.cpp`) :
+
+| Archive | Contenu utile |
+|---|---|
+| `frFR/patch-frFR.MPQ` | GemProperties 3.3.5a ; le reste plus ancien |
+| `frFR/patch-frFR-2.MPQ` | CharTitles 3.3.5a ; Map max 718, AreaTable max 4910 |
+| `frFR/patch-frFR-3.MPQ` | Item, ItemExtendedCost, Spell 3.3.5a ; **ni Map ni AreaTable** |
+| `frFR/patch-frfr-q.mpq` (ajoutée) | **Map.dbc 3.3.5a** (max 724) |
+| aucune | AreaTable avec la zone 4987, MapDifficulty du sanctum Rubis |
+
+L'extracteur (`map_extractor`, `System.cpp`) n'ouvre que les noms officiels (`locale-`, `patch-<locale>`, `-2`…`-9`,
+`patch`, `patch-2`…`-5`) ; le jeu charge aussi les patchs ajoutés. Ensemble des DBC reconstitué dans l'ordre du jeu et
+comparé aux DBC de référence du poste (ceux du royaume, enUS 3.3.5a **modifiés pour le module ARAC** : 222 équipements
+de départ au lieu des 126 standard) : 218 identiques, Map et CharBaseInfo identiques grâce aux patchs ajoutés ; écarts
+restants : AreaTable (zone 4987), MapDifficulty (sanctum Rubis), CharStartOutfit (standard, sans les combinaisons ARAC),
+CharVariations absent (non chargé par le serveur), et une vingtaine de DBC graphiques modifiés par les patchs du client.
+
+### Corrections
+
+- `Build/azerothcore-patches/client-modifie.patch` (cœur, worktree `homecraft-1.0`) :
+  - `map_extractor` : `LoadAddedPatchMPQFiles` ouvre, après les archives officielles, `Data/patch-<4-9,a-z>.MPQ` puis
+    `Data/<locale>/patch-<locale>-<a-z>.MPQ` (consultées en premier : la dernière l'emporte), pour les DBC, les caméras
+    et les cartes ; chaque archive ajoutée est journalisée. Sans ces archives, sortie inchangée.
+  - `DBCStores.cpp` : AreaTable 4987 absente → avertissement (sanctum Rubis indisponible) ; les six autres contrôles
+    restent bloquants.
+- Launcher (`repair.rs`) : `DBC_335_CHECKS` = les six contrôles bloquants du serveur ; `dbc_outdated` nomme les fichiers
+  trop anciens dans `MSG_DBC_OUTDATED` (FR/EN). Recompilation incrémentale de `map_extractor` et `worldserver`
+  (`Build/Build-Core.ps1 -SourceDir …1.0 -Junction C:\hc10 -Target …`), package reconstruit avec `-CoreBin`.
+
+Vérifié sans service : le nouveau `map_extractor -e 2` sur ce client donne 247 DBC, Map.dbc identique à la référence.
+
+### Tests (2026-12-31, jonctions `C:\hc` et `C:\hc10` masquées, aucun launcher de l'utilisateur ouvert)
+
+| Scénario | Résultat |
+|---|---|
+| `map_extractor -e 2` seul sur le client modifié | 247 DBC ; Map.dbc et CharBaseInfo.dbc identiques à la référence ; chaque archive ajoutée journalisée |
+| package 1.0.3, installation neuve (`wotlk 1.0.3 client modifie`), client modifié en miroir, **sans** `Server/Data` | extraction complète par le launcher (247 DBC, 5 828 tuiles, 12 504 vmaps, archive `patch-frFR-q.MPQ` ouverte), bases importées, base PlayerBots créée (29 tables, 20 mises à jour), monde opérationnel, **40/40 bots en ligne** |
+| même installation, binaires finaux | avertissement visible « DBC: AreaTable.dbc entry 4987 (The Ruby Sanctum) not found… that raid is unavailable, everything else works » ; trois quêtes du sanctum Rubis signalées sans zone ; monde opérationnel ; arrêt propre |
+| fermeture pendant la génération des mmaps | **défaut trouvé et corrigé** : `mmaps_generator` restait orphelin (le fil principal quittait 200 ms après la commande d'arrêt, l'orchestrateur étant encore occupé) ; désormais mmaps interrompues d'abord et `main` attend la fin de l'orchestrateur (20 s au plus) : « génération des mmaps interrompue par la fermeture du launcher », aucun processus restant |
+| `cargo test --release` | 30 tests, 0 échec |
+
+Restes : le sanctum Rubis n'est pas jouable avec ce client (ni zone ni difficultés dans ses archives, terrain non vérifié) ;
+le client lui-même ne le connaît pas. Non testé : une partie en jeu avec ce client sur l'installation corrigée.

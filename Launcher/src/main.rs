@@ -121,6 +121,10 @@ fn main() -> eframe::Result {
     // Fermeture : partie multijoueur fermée (port UPnP refermé), puis l'orchestrateur arrête les services qu'il a démarrés.
     net_exit.shutdown_and_wait();
     let _ = tx_exit.send(orchestrator::Command::Shutdown);
-    std::thread::sleep(std::time::Duration::from_millis(200));
+    // Attente de la fin réelle de l'orchestrateur (mmaps interrompues, services arrêtés), 20 s au plus.
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while !orchestrator::ORCHESTRATOR_DONE.load(std::sync::atomic::Ordering::SeqCst) && std::time::Instant::now() < until {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
     result
 }

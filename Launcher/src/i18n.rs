@@ -73,7 +73,7 @@ pub mod fr {
     pub const MSG_STOPPED: &str = "Services arrêtés.";
     pub const MSG_CLOSING: &str = "Fermeture : arrêt des services en cours…";
     pub const MSG_NOT_INSTALLED: &str = "Des composants sont absents : utilisez RÉPARER ou réinstallez.";
-    pub const MSG_DBC_OUTDATED: &str = "Les DBC extraits de ce client ne sont pas au niveau 3.3.5a (Map.dbc sans le sanctum Rubis) : ce client frFR a été recomposé avec des données 3.3.3a. Fournissez un dossier Server/Data/dbc complet (enUS 3.3.5a) ou un autre client.";
+    pub const MSG_DBC_OUTDATED: &str = "Les DBC extraits de ce client sont antérieurs à la 3.3.5a ({files}), y compris en lisant les patchs ajoutés au client comme le fait le jeu. Le serveur ne peut pas démarrer avec ces fichiers : indiquez un client 3.3.5a plus complet dans PARAMÈTRES, puis RÉPARER.";
 
     // Comptes
     pub const ACC_TITLE: &str = "Comptes de jeu";

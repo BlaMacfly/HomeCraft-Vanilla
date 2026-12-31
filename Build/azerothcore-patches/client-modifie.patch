@@ -1,0 +1,89 @@
+diff --git a/src/server/game/DataStores/DBCStores.cpp b/src/server/game/DataStores/DBCStores.cpp
+index 038916f89..e0f3bccce 100644
+--- a/src/server/game/DataStores/DBCStores.cpp
++++ b/src/server/game/DataStores/DBCStores.cpp
+@@ -684,7 +684,12 @@ void LoadDBCStores(const std::string& dataPath)
+                 outdated = true;
+             }
+         };
+-        check(sAreaTableStore.LookupEntry(4987) != nullptr,        "AreaTable.dbc",        4987,  sAreaTableStore.GetNumRows());        // last area added in 3.3.5a
++        // [HomeCraft] AreaTable 4987 (zone du sanctum Rubis) : certains clients frFR modifiés ont des DBC 3.3.5a complets
++        // sauf cette zone (AreaTable.dbc de la 3.3.3 dans toutes leurs archives) ; le jeu, lui, ne la connaît pas non
++        // plus. Son absence rend seulement le sanctum Rubis indisponible : avertissement au lieu d'un arrêt. Les six
++        // autres contrôles restent bloquants (DBC réellement antérieurs à la 3.3.5a).
++        if (!sAreaTableStore.LookupEntry(4987))
++            LOG_WARN("server.loading", "DBC: AreaTable.dbc entry 4987 (The Ruby Sanctum) not found ({} rows loaded): this client has no Ruby Sanctum zone; that raid is unavailable, everything else works.", sAreaTableStore.GetNumRows());
+         check(sCharTitlesStore.LookupEntry(177) != nullptr,        "CharTitles.dbc",       177,   sCharTitlesStore.GetNumRows());       // last char title added in 3.3.5a
+         check(sGemPropertiesStore.LookupEntry(1629) != nullptr,    "GemProperties.dbc",    1629,  sGemPropertiesStore.GetNumRows());    // last added spell in 3.3.5a
+         check(sItemStore.LookupEntry(56806) != nullptr,            "Item.dbc",             56806, sItemStore.GetNumRows());             // last client known item added in 3.3.5a
+diff --git a/src/tools/map_extractor/System.cpp b/src/tools/map_extractor/System.cpp
+index 4fef9164e..ad6c40c7d 100644
+--- a/src/tools/map_extractor/System.cpp
++++ b/src/tools/map_extractor/System.cpp
+@@ -1172,6 +1172,42 @@ void LoadCommonMPQFiles()
+     }
+ }
+ 
++// [HomeCraft] Archives de patch ajoutées au client (client « modifié »), chargées comme le fait le jeu 3.3.5a :
++// Data/patch-<c>.MPQ puis Data/<locale>/patch-<locale>-<c>.MPQ, <c> de 4 à 9 puis de a à z (-2 à -9 de la locale sont
++// déjà ouverts par LoadLocaleMPQFiles ; patch-4 et patch-5 de la base par LoadCommonMPQFiles quand commonLoaded).
++// Ouvertes après les archives officielles, elles sont consultées en premier (gOpenArchives.push_front) : la dernière
++// l'emporte, la locale passe avant la base.
++// Pourquoi : certains clients frFR ne portent les DBC 3.3.5a (Map.dbc avec le sanctum Rubis, CharBaseInfo…) que dans
++// de telles archives ; l'extraction officielle seule donnait des DBC 3.3.3 que le serveur refuse (« outdated DBC »),
++// alors que le jeu, lui, voit les bons fichiers. Un client d'origine n'a aucune de ces archives : sortie inchangée.
++void LoadAddedPatchMPQFiles(int const locale, bool const commonLoaded)
++{
++    char const suffixes[] = "456789abcdefghijklmnopqrstuvwxyz";
++    char filename[512];
++    for (char const* c = suffixes; *c; ++c)
++    {
++        if (commonLoaded && (*c == '4' || *c == '5'))
++            continue; // déjà dans CONF_mpq_list
++        sprintf(filename, "%s/Data/patch-%c.MPQ", input_path, *c);
++        if (FileExists(filename))
++        {
++            printf("Added client patch archive: %s\n", filename);
++            new MPQArchive(filename);
++        }
++    }
++    for (char const* c = suffixes; *c; ++c)
++    {
++        if (*c >= '4' && *c <= '9')
++            continue; // patch-<locale>-4 à -9 : déjà ouverts par LoadLocaleMPQFiles
++        sprintf(filename, "%s/Data/%s/patch-%s-%c.MPQ", input_path, langs[locale], langs[locale], *c);
++        if (FileExists(filename))
++        {
++            printf("Added client patch archive: %s\n", filename);
++            new MPQArchive(filename);
++        }
++    }
++}
++
+ inline void CloseMPQFiles()
+ {
+     for (auto & gOpenArchive : gOpenArchives) gOpenArchive->close();
+@@ -1198,6 +1234,7 @@ int main(int argc, char* arg[])
+ 
+             //Open MPQs
+             LoadLocaleMPQFiles(i);
++            LoadAddedPatchMPQFiles(i, false); // [HomeCraft] patchs ajoutés au client
+ 
+             if ((CONF_extract & EXTRACT_DBC) == 0)
+             {
+@@ -1236,6 +1273,7 @@ int main(int argc, char* arg[])
+         // Open MPQs
+         LoadLocaleMPQFiles(FirstLocale);
+         LoadCommonMPQFiles();
++        LoadAddedPatchMPQFiles(FirstLocale, true); // [HomeCraft] patchs ajoutés au client
+ 
+         ExtractCameraFiles(FirstLocale, true);
+         // Close MPQs
+@@ -1249,6 +1287,7 @@ int main(int argc, char* arg[])
+         // Open MPQs
+         LoadLocaleMPQFiles(FirstLocale);
+         LoadCommonMPQFiles();
++        LoadAddedPatchMPQFiles(FirstLocale, true); // [HomeCraft] patchs ajoutés au client
+ 
+         // Extract maps
+         ExtractMapsFromMpq(build);

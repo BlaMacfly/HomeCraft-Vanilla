@@ -71,7 +71,7 @@ pub const MSG_STOPPING: &str = "Stopping the services cleanly…";
 pub const MSG_STOPPED: &str = "Services stopped.";
 pub const MSG_CLOSING: &str = "Closing: stopping the services…";
 pub const MSG_NOT_INSTALLED: &str = "Some components are missing: use REPAIR or reinstall.";
-pub const MSG_DBC_OUTDATED: &str = "The DBC files extracted from this client are not at the 3.3.5a level (Map.dbc without the Ruby Sanctum): this frFR client was rebuilt with 3.3.3a data. Provide a complete Server/Data/dbc folder (enUS 3.3.5a) or another client.";
+pub const MSG_DBC_OUTDATED: &str = "The DBC files extracted from this client predate 3.3.5a ({files}), even when reading the patches added to the client the way the game does. The server cannot start with these files: select a more complete 3.3.5a client in SETTINGS, then REPAIR.";
 
 // Accounts
 pub const ACC_TITLE: &str = "Game accounts";
