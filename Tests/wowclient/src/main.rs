@@ -42,6 +42,10 @@ const SMSG_MOVE_SET_CAN_FLY: u16 = 0x343;
 const SMSG_MOVE_UNSET_CAN_FLY: u16 = 0x344;
 const CMSG_TIME_SYNC_RESP: u32 = 0x391;
 const MSG_MOVE_TELEPORT_ACK: u16 = 0x0C7;
+const SMSG_NEW_WORLD: u16 = 0x03E;
+const SMSG_TRANSFER_PENDING: u16 = 0x03F;
+const SMSG_TRANSFER_ABORTED: u16 = 0x040;
+const MSG_MOVE_WORLDPORT_ACK: u32 = 0x0DC;
 const CMSG_GAMEOBJ_USE: u32 = 0x0B1;
 const CMSG_GOSSIP_SELECT_OPTION: u32 = 0x17C;
 const SMSG_GOSSIP_MESSAGE: u16 = 0x17D;
@@ -491,6 +495,21 @@ fn handle_misc(w: &mut World, p: &Packet) {
             w.send(MSG_MOVE_TELEPORT_ACK as u32, &b);
             event("teleport_ack");
         }
+    }
+    // Changement de carte (.tele, .go xyz <carte>, entrée d'instance) : SMSG_NEW_WORLD (carte, x, y, z, o) puis accusé
+    // MSG_MOVE_WORLDPORT_ACK sans contenu (WorldSession::HandleMoveWorldportAck). Refus : SMSG_TRANSFER_ABORTED
+    // (carte, raison : 1 instance pleine, 3 difficulté indisponible…). Ajouté le 2026-12-31 (test du sanctum Rubis).
+    if p.opcode == SMSG_NEW_WORLD && p.body.len() >= 20 {
+        let map = u32::from_le_bytes(p.body[0..4].try_into().unwrap());
+        let f = |o: usize| f32::from_le_bytes(p.body[o..o + 4].try_into().unwrap());
+        event(format!("new_world map={map} x={:.1} y={:.1} z={:.1}", f(4), f(8), f(12)));
+        w.send(MSG_MOVE_WORLDPORT_ACK, &[]);
+        event("worldport_ack");
+    } else if p.opcode == SMSG_TRANSFER_ABORTED && p.body.len() >= 5 {
+        let map = u32::from_le_bytes(p.body[0..4].try_into().unwrap());
+        event(format!("transfer_aborted map={map} reason={}", p.body[4]));
+    } else if p.opcode == SMSG_TRANSFER_PENDING && p.body.len() >= 4 {
+        event(format!("transfer_pending map={}", u32::from_le_bytes(p.body[0..4].try_into().unwrap())));
     }
     if p.opcode == SMSG_TIME_SYNC_REQ && p.body.len() >= 4 {
         let mut b = p.body[0..4].to_vec();

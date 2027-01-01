@@ -120,13 +120,24 @@ pub fn dbc_outdated(layout: &Layout) -> Option<Vec<String>> {
 /// Présence des données extraites du client (seuils : 3.3.5a compte 246 DBC, 5 703 tuiles de cartes, 12 465 vmaps, 3 738 mmaps).
 pub fn data_status(layout: &Layout) -> Vec<(String, bool)> {
     let d = layout.server_data();
+    // Sanctum Rubis (carte 724) : depuis la 1.0.3, ses tuiles sont extraites des clients frFR modifiés (patchs ajoutés).
+    // Une installation antérieure a des collisions et des cartes de déplacement complètes en nombre mais sans cette carte :
+    // elles sont alors refaites (une fois).
+    let rs_terrain = has_file(&d.join("maps"), |n| n.starts_with("724") && n.ends_with(".map"));
+    let rs_vmaps = !rs_terrain || d.join("vmaps").join("724.vmtree").is_file();
+    let rs_mmaps = !rs_terrain || has_file(&d.join("mmaps"), |n| n.starts_with("724") && n.ends_with(".mmtile"));
     vec![
         ("dbc".into(), util::dir_file_count(&d.join("dbc")) >= 240 && dbc_up_to_date(layout).unwrap_or(false)),
         ("maps".into(), util::dir_file_count(&d.join("maps")) >= 5000),
-        ("vmaps".into(), util::dir_file_count(&d.join("vmaps")) >= 10_000),
+        ("vmaps".into(), util::dir_file_count(&d.join("vmaps")) >= 10_000 && rs_vmaps),
         // Une génération interrompue laisse le marqueur en place : les mmaps sont alors considérées absentes et régénérées.
-        ("mmaps".into(), util::dir_file_count(&d.join("mmaps")) >= 3000 && !mmaps_marker(layout).exists()),
+        ("mmaps".into(), util::dir_file_count(&d.join("mmaps")) >= 3000 && !mmaps_marker(layout).exists() && rs_mmaps),
     ]
+}
+
+/// Un fichier du dossier vérifie-t-il le prédicat (nom en minuscules) ?
+fn has_file(dir: &Path, pred: impl Fn(&str) -> bool) -> bool {
+    std::fs::read_dir(dir).map(|rd| rd.filter_map(Result::ok).any(|e| pred(&e.file_name().to_string_lossy().to_ascii_lowercase()))).unwrap_or(false)
 }
 
 /// Marqueur « génération des mmaps en cours » (créé au lancement de mmaps_generator, retiré à la fin).
@@ -227,7 +238,7 @@ pub fn extract(layout: &Layout, client_dir: &Path, steps: &[ExtractStep], sink: 
             return Err(crate::tr!(MSG_DBC_OUTDATED).replace("{files}", &bad.join(", ")));
         }
         if dbc_max_id(&data.join("dbc").join("AreaTable.dbc")).map(|m| m < 4987).unwrap_or(false) {
-            let _ = sink.send("DBC : ce client n'a pas la zone du sanctum Rubis (AreaTable.dbc sans l'entrée 4987) ; ce raid sera indisponible, tout le reste fonctionne".into());
+            let _ = sink.send("DBC : ce client n'a pas la zone ni les difficultés du sanctum Rubis (AreaTable 4987, MapDifficulty 750-753) ; elles sont complétées par la base (correctif 2026_12_31_homecraft_ruby_sanctum_dbc.sql)".into());
         }
     }
     if steps.contains(&ExtractStep::Vmaps) {

@@ -96,7 +96,9 @@ vérifier l'absence de secret (mots de passe, clés, adresses du VPS de producti
   masquer aussi les jonctions `C:\hc` et `C:\hc10` (le binaire y cherche ses SQL).
 - **Clients frFR modifiés (correctif 1.0.3, 2026-12-31)** : leurs DBC 3.3.5a peuvent n'être que dans des patchs ajoutés
   (`Data/frFR/patch-frfr-q.mpq` : Map.dbc). `map_extractor` lit ces archives comme le jeu ; la zone 4987 (sanctum Rubis),
-  absente de ces clients, n'est qu'un avertissement (`Build/azerothcore-patches/client-modifie.patch`). Les DBC de
+  absente de ces clients, est complétée par la base avec les difficultés de la carte 724
+  (`Build/sql/migrations/acore_world/2026_12_31_homecraft_ruby_sanctum_dbc.sql`) ; `vmap4_extractor` lit aussi ces
+  archives (`Build/azerothcore-patches/client-modifie.patch`). Les DBC de
   référence du poste (`Server/Data/dbc`, VPS) sont **modifiés pour ARAC** : ne pas les prendre pour un 3.3.5a pur.
 - `acore_auth.build_info` est vide dans le dump du royaume : sans la ligne 12340, authserver refuse tout client (code 9).
   `server::ensure_realm` et `Tools/Run-World.ps1` l'insèrent (INSERT IGNORE).

@@ -87,3 +87,48 @@ index 4fef9164e..ad6c40c7d 100644
  
          // Extract maps
          ExtractMapsFromMpq(build);
+diff --git a/src/tools/vmap4_extractor/vmapexport.cpp b/src/tools/vmap4_extractor/vmapexport.cpp
+index 52f4983f8..bc6fe1635 100644
+--- a/src/tools/vmap4_extractor/vmapexport.cpp
++++ b/src/tools/vmap4_extractor/vmapexport.cpp
+@@ -271,6 +271,24 @@ bool scan_patches(char* scanmatch, std::vector<std::string>& pArchiveNames)
+     return (true);
+ }
+ 
++// [HomeCraft] Patchs ajoutés au client nommés par une lettre (patch-a.MPQ … patch-z.MPQ, patch-frFR-a.MPQ …), chargés
++// par le jeu après les patchs numérotés ; scan_patches ne connaît que -2 à -99. Même logique que map_extractor
++// (client-modifie.patch) : la carte 724 (sanctum Rubis) n'est déclarée que dans un tel patch sur certains clients frFR.
++void scan_letter_patches(char const* scanmatch, std::vector<std::string>& pArchiveNames)
++{
++    char path[512];
++    for (char c = 'a'; c <= 'z'; ++c)
++    {
++        snprintf(path, 512, "%s-%c.MPQ", scanmatch, c);
++        if (FILE* h = fopen(path, "rb"))
++        {
++            fclose(h);
++            printf("Added client patch archive: %s\n", path);
++            pArchiveNames.emplace_back(path);
++        }
++    }
++}
++
+ bool fillArchiveNameVector(std::vector<std::string>& pArchiveNames)
+ {
+     if (!hasInputPathParam)
+@@ -334,6 +352,7 @@ bool fillArchiveNameVector(std::vector<std::string>& pArchiveNames)
+     }
+     if (!scan_patches(path, pArchiveNames))
+         return (false);
++    scan_letter_patches(path, pArchiveNames); // [HomeCraft]
+ 
+     // now, scan for the patch levels in locale dirs
+     printf("Scanning patch levels from locale directories.\n");
+@@ -349,6 +368,7 @@ bool fillArchiveNameVector(std::vector<std::string>& pArchiveNames)
+         }
+         if (scan_patches(path, pArchiveNames))
+             foundOne = true;
++        scan_letter_patches(path, pArchiveNames); // [HomeCraft]
+     }
+ 
+     printf("\n");

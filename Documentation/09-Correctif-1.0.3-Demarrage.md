@@ -131,3 +131,38 @@ Vérifié sans service : le nouveau `map_extractor -e 2` sur ce client donne 247
 
 Restes : le sanctum Rubis n'est pas jouable avec ce client (ni zone ni difficultés dans ses archives, terrain non vérifié) ;
 le client lui-même ne le connaît pas. Non testé : une partie en jeu avec ce client sur l'installation corrigée.
+
+## 7. Sanctum Rubis jouable avec ces clients (2026-12-31, demande de l'utilisateur)
+
+Ce qui manquait côté serveur une fois les DBC extraits du client modifié :
+
+| Élément | État avant | Correction |
+|---|---|---|
+| AreaTable 4987 (zone) | absente de toutes les archives du client | ligne dans `acore_world.areatable_dbc` |
+| MapDifficulty 750-753 (10/25, normal/héroïque) | absentes | lignes dans `acore_world.mapdifficulty_dbc` |
+| terrain de la carte 724 | extrait (16 tuiles) grâce à `map_extractor` | — |
+| collisions (vmaps) de la carte 724 | absentes : `vmap4_extractor` ne lisait pas les patchs lettrés | `scan_letter_patches` (client-modifie.patch) |
+| cartes de déplacement (mmaps) 724 | absentes | régénérées (règle de `repair::data_status`) |
+
+- Lignes relevées dans les DBC 3.3.5a de référence (AreaTable 4987 « The Ruby Sanctum », carte 724, AreaBit 3617,
+  ambiance 363, musique 566 ; MapDifficulty 750 à 753, 10/25 joueurs, verrou de 7 jours) ; noms et message en français
+  ajoutés (« Le sanctum Rubis »). Fichier `Build/sql/migrations/acore_world/2026_12_31_homecraft_ruby_sanctum_dbc.sql`,
+  livré dans `Server/Database/migrations` (appliqué une fois par base, REPLACE : idempotent, sans effet si le client a
+  déjà ces entrées). AzerothCore fusionne ces tables avec les fichiers au chargement (`LOAD_DBC(…, "areatable_dbc")`).
+- `repair::data_status` : terrain 724 présent mais `vmaps/724.vmtree` ou `mmaps/724*.mmtile` absents → collisions ou
+  cartes de déplacement à refaire (installations extraites avant la 1.0.3, une fois).
+- Client de test du protocole (`Tests/wowclient`) : changement de carte (`SMSG_NEW_WORLD`, accusé
+  `MSG_MOVE_WORLDPORT_ACK`), événements `transfer_pending`, `new_world`, `transfer_aborted`.
+
+Tests (installation `wotlk 1.0.3 client modifie`, jonctions masquées) :
+
+- redémarrage après mise à jour : collisions refaites automatiquement (`724.vmtree` et 4 tuiles), correctif SQL appliqué,
+  plus d'avertissement sur la zone 4987, monde opérationnel, 40 bots en ligne ;
+- compte MJ créé par `--do acccreate`, client de test : `.gm on` puis `.tele TheRubySanctumInstance` →
+  `transfer_pending map=724`, `new_world map=724 x=3274.0 y=533.5 z=87.7`, accusé envoyé, message de SoloCraft
+  « Rubistest entered Le sanctum Rubis », 25 s dans l'instance, déconnexion normale ; arrêt propre, aucun processus
+  restant.
+
+Non testé : les rencontres du raid (scripts des boss), le passage par le portail du sanctum obsidien en jeu réel, et
+l'affichage côté client (son AreaTable ne connaît pas la zone : nom de zone et carte du raid probablement vides dans
+l'interface du jeu ; on ne modifie pas le client).

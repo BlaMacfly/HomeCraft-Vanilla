@@ -27,10 +27,15 @@
   - `map_extractor` (cœur, `Build/azerothcore-patches/client-modifie.patch`) lit aussi `Data\patch-<4-9,a-z>.MPQ` et
     `Data\<locale>\patch-<locale>-<a-z>.MPQ`, dans l'ordre du jeu, pour les DBC, les caméras et les cartes : il extrait
     ce que voit le client. Sans ces archives (client d'origine), rien ne change.
-  - worldserver : l'absence de la seule zone 4987 (sanctum Rubis), qu'aucune archive de ces clients ne contient, devient
-    un avertissement : ce raid est indisponible, le reste fonctionne. Les six autres contrôles de version restent
-    bloquants.
+  - **Sanctum Rubis jouable** avec ces clients : leurs archives n'ont ni la zone 4987 (AreaTable) ni les difficultés de
+    la carte 724 (MapDifficulty 750 à 753). Ces cinq lignes sont ajoutées par la base
+    (`Server\Database\migrations\acore_world\2026_12_31_homecraft_ruby_sanctum_dbc.sql`, tables `areatable_dbc` et
+    `mapdifficulty_dbc` qu'AzerothCore fusionne avec les DBC). `vmap4_extractor` lit lui aussi les patchs ajoutés
+    (collisions de la carte 724), et une installation existante refait une fois ses collisions et ses cartes de
+    déplacement si le terrain du sanctum est présent sans elles. Sans le correctif SQL, le serveur n'émet qu'un
+    avertissement pour la zone 4987 au lieu de refuser de démarrer.
   - Le launcher applique les mêmes contrôles que le serveur et nomme les fichiers trop anciens.
+  - Corrigé : fermer le launcher pendant la génération des cartes de déplacement laissait `mmaps_generator` en marche.
 - Mise à niveau : installer la 1.0.3 par-dessus la 1.0.2 suffit (UserData est conservé) ; la base PlayerBots vide est
   remplie au premier démarrage.
 

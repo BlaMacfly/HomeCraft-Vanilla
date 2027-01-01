@@ -117,6 +117,10 @@ foreach ($m in $migrations) {
     New-Item -ItemType Directory -Force $d | Out-Null
     Copy-Item $m[1] (Join-Path $d $m[2])
 }
+# Correctifs SQL propres à HomeCraft (Build\sql\migrations\<base>\*.sql), même mécanisme : sanctum Rubis (DBC complétés
+# par la base pour les clients frFR modifiés qui n'ont ni la zone 4987 ni les difficultés de la carte 724).
+$own = Join-Path $PSScriptRoot 'sql\migrations'
+if (Test-Path $own) { CopyTree $own (Join-Path $out 'Server\Database\migrations') }
 foreach ($dist in @(Get-ChildItem "$cm\conf", "$sv\conf" -Filter '*.conf.dist')) { Copy-Item $dist.FullName (Join-Path $out "Server\acore\configs\modules\$($dist.Name)") -Force }
 CopyTree "$sv\addon\SylvaniaSurvival" (Join-Path $out 'Server\AddOns\SylvaniaSurvival')
 
